@@ -7,6 +7,9 @@ SV.MODES = [
   { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
   { id: 'rays',   name: 'Lichtschein',   key: '3', kind: 'org', energetic: true,  hint: 'Weiche Strahlen durch Dunst' },
   { id: 'aurora', name: 'Polarlicht',    key: '4', kind: 'org', energetic: false, hint: 'Wehende Lichtvorhänge' },
+  { id: 'metamorph', name: 'Metamorphose', key: 'q', kind: 'org', energetic: false, hint: 'Farbschleier, wandelnde Lemniskate' },
+  { id: 'space',  name: 'Raumflug',      key: 'w', kind: 'org', energetic: true,  hint: 'Flug durch einen Sternentunnel' },
+  { id: 'biocyber', name: 'Bio-Cyber',   key: 'e', kind: 'org', energetic: true,  hint: 'Adern werden Leiterbahnen' },
   { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
   { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
   { id: 'foil',   name: 'Folie',         key: '7', kind: 'org', energetic: false, hint: 'Helle Farbflecken für Alufolie' },
@@ -157,6 +160,128 @@ void main(){
 `;
 
 SV.SHADERS = {
+  metamorph: `
+vec2 curvePt(float t, float m){
+  // Lemniskate -> Kreis -> Blatt (Rosenkurve), je nach Metamorphose-Phase m
+  float s = sin(t), c = cos(t);
+  vec2 lem = vec2(c, s * c) / (1.0 + s * s);
+  vec2 circ = vec2(c, s) * 0.55;
+  float rr = 0.75 * cos(2.0 * t) * 0.5 + 0.35;
+  vec2 rose = vec2(c, s) * rr;
+  float m3 = fract(m) * 3.0;
+  if (m3 < 1.0) return mix(lem, circ, smoothstep(0.0, 1.0, m3));
+  if (m3 < 2.0) return mix(circ, rose, smoothstep(1.0, 2.0, m3));
+  return mix(rose, lem, smoothstep(2.0, 3.0, m3));
+}
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.08;
+  // Schleiermalerei: lasierende Farbschichten uebereinander
+  vec3 col = mix(uC0, uC1, 0.25) * 0.35;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 q = rot(fi * 1.3 + t * (0.3 + fi * 0.1)) * p;
+    float v = fbm(q * (0.9 + fi * 0.3) + vec2(t * (0.5 + fi * 0.2), fi * 4.0));
+    float veil = smoothstep(0.3, 0.7, v);
+    vec3 vc = pal(fi * 0.27 + t * 0.2);
+    col = mix(col, col * 0.5 + vc * 0.9, veil * 0.6);
+  }
+  col *= 0.75 + 0.4 * uLevel;
+  // Wandelnde Form: weicher Lichtzug entlang der Kurve
+  float m = uTime * 0.02 + uBeat * 0.004;
+  float sc = 0.75 + 0.1 * uBass + 0.05 * uPulse;
+  vec2 q = rot(t * 0.7) * p / sc;
+  float d = 10.0;
+  vec2 prev = curvePt(0.0, m);
+  for (int k = 1; k <= 64; k++) {
+    vec2 cur = curvePt(float(k) / 64.0 * 6.2831853, m);
+    vec2 ba = cur - prev, pa = q - prev;
+    float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+    d = min(d, length(pa - ba * hh));
+    prev = cur;
+  }
+  float line = exp(-d * d * 3000.0) * 0.9 + 0.18 * exp(-d * 14.0);
+  col += mix(uC2, vec3(1.0), 0.25) * line * (0.5 + 0.5 * uLevel + 0.3 * uPulse);
+  return col;
+}`,
+
+  space: `
+vec3 scene(vec2 uv, vec2 p){
+  float r = length(p) + 1e-3;
+  float a = atan(p.y, p.x);
+  float speed = 1.0 + 1.5 * uLevel + 0.8 * uPulse;
+  float z = 0.35 / r + uTime * 0.9;
+  // Tunnelwaende aus Nebel, nahtlos ueber den Winkel
+  vec2 wc = vec2(cos(a), sin(a)) * 1.6;
+  float w1 = fbm(wc + vec2(z * 0.8, 0.0));
+  float w2 = fbm(wc * 2.0 - vec2(0.0, z * 1.3) + 5.0);
+  float depthFade = smoothstep(0.0, 0.6, r);
+  vec3 col = pal(w1 * 0.8 + z * 0.02) * pow(w1, 2.0) * 1.6 * depthFade;
+  col += pal(w2 + 0.4) * pow(w2, 3.0) * 1.2 * depthFade;
+  // Sternenschlieren, die auf einen zufliegen
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float n = 70.0 + fi * 40.0;
+    float cell = floor((a + 3.1416) / 6.2832 * n);
+    float h = hash(vec2(cell, fi * 7.0));
+    float ca = (cell + 0.5) / n * 6.2832 - 3.1416;
+    float da = abs(a - ca) * r;
+    float ph = fract(h * 10.0 + uTime * (0.25 + 0.15 * fi) * speed * 0.4);
+    float sr = ph * ph * 1.6;
+    float len = 0.02 + 0.25 * ph * ph * speed * 0.5;
+    float along = smoothstep(sr - len, sr, r) * smoothstep(sr + 0.01, sr, r);
+    float star = along * smoothstep(0.004 + 0.004 * ph, 0.0, da) * step(0.55, h);
+    col += mix(vec3(1.0), uC2, 0.3) * star * (0.6 + ph);
+  }
+  // Zentrum: Ziel des Flugs
+  col += uC2 * exp(-r * 9.0) * (0.5 + uBass);
+  return col;
+}`,
+
+  biocyber: `
+vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 17.31)); }
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.2;
+  // organische Zellen / Adern (Voronoi)
+  vec2 q = p * 3.0 + vec2(0.0, t * 0.3);
+  vec2 ip = floor(q), fp = fract(q);
+  float d1 = 8.0, d2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = hash2(ip + g);
+    o = 0.5 + 0.4 * sin(t * 2.0 + 6.2831 * o);
+    float d = length(g + o - fp);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  float vein = exp(-(d2 - d1) * 14.0);
+  vec3 org = uC0 * 0.25 + pal(d1 * 0.3 + t * 0.1) * 0.25 * (1.0 - d1) + uC1 * vein * (0.5 + 0.6 * uMid);
+  // Leiterbahnen mit Datenpulsen
+  float gs = 9.0;
+  vec2 cq = p * gs;
+  vec2 cell = floor(cq), f = fract(cq) - 0.5;
+  // durchgehende Bahnen in Zeilen und Spalten, in Abschnitten von 4 Zellen
+  float h = hash(cell + 3.0);
+  float w = 0.05;
+  float hz = step(0.55, hash(vec2(cell.y, floor(cell.x / 4.0))));
+  float vt = step(0.62, hash(vec2(cell.x + 50.0, floor(cell.y / 4.0))));
+  float trH = hz * smoothstep(w, 0.0, abs(f.y));
+  float trV = vt * smoothstep(w, 0.0, abs(f.x));
+  float tr = max(trH, trV);
+  float along = trH >= trV ? cq.x + cell.y * 3.1 : cq.y + cell.x * 2.3;
+  float pad = smoothstep(0.16, 0.12, length(f)) * max(hz * vt, step(0.9, hash(cell + 9.0)) * max(hz, vt));
+  float padRing = pad * (1.0 - smoothstep(0.08, 0.05, length(f)));
+  float pulse = pow(fract(along * 0.18 - uTime * 0.5 * (0.5 + uLevel) + h * 3.0), 12.0);
+  vec3 cyber = vec3(0.0);
+  cyber += uC2 * tr * (0.25 + 1.6 * pulse * (0.6 + uHigh));
+  cyber += mix(uC2, vec3(1.0), 0.4) * padRing * (0.6 + uPulse);
+  // Wachstumsfront: wo organisch, wo elektronisch
+  float g = fbm(p * 1.1 + vec2(t * 0.15, -t * 0.1));
+  float mask = smoothstep(0.42, 0.58, g);
+  float front = exp(-pow((g - 0.5) * 18.0, 2.0));
+  vec3 col = mix(org, cyber + org * 0.25, mask);
+  col += mix(uC1, uC2, 0.5) * front * (0.35 + 0.5 * uBass);
+  return col;
+}`,
+
   river: `
 vec3 scene(vec2 uv, vec2 p){
   float t = uTime * 0.25;

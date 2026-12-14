@@ -22,7 +22,7 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 
 ## Modi und Charakter
 
-Organisch: Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Organisch: Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
 Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:

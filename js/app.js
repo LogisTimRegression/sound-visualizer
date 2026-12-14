@@ -219,7 +219,7 @@
       if (!F.modes[m.id]) continue;
       const b = document.createElement('button');
       b.className = 'btn mode';
-      b.innerHTML = '<b>' + m.key + ' ' + m.name + '</b><span>' + m.hint + '</span><i class="rot"></i>';
+      b.innerHTML = '<b>' + m.key.toUpperCase() + ' ' + m.name + '</b><span>' + m.hint + '</span><i class="rot"></i>';
       b.addEventListener('click', e => {
         if (e.target.classList.contains('rot')) {
           s.rotation[m.id] = s.rotation[m.id] === false;
@@ -339,7 +339,7 @@
       let spaceDown = false;
       window.addEventListener('keydown', e => {
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
-        const m = SV.MODES.find(x => x.key === e.key);
+        const m = SV.MODES.find(x => x.key === e.key.toLowerCase());
         if (m) {
           if (!SV.modeAllowed(m, s)) s.character = 'mixed';
           setMode(m.id, true); refresh(); changed(); return;
