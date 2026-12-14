@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Sound Visualizer</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- Startauswahl -->
+<div id="landing" class="landing hidden">
+  <h1>Sound Visualizer</h1>
+  <p class="muted">Wie willst du starten?</p>
+  <div class="choices">
+    <a class="choice" href="?view=dashboard">
+      <b>Steuerpult + Ausgabefenster</b>
+      <span>Laptop mit Beamer als zweitem Bildschirm. Auf dem iPad mit Stage Manager (erweiterter Bildschirm).</span>
+    </a>
+    <a class="choice" href="?view=solo">
+      <b>Alles in einem</b>
+      <span>Vollbild-Ausgabe, Steuerung per Tippen einblenden. Für das gespiegelte iPad.</span>
+    </a>
+  </div>
+  <p class="muted small">Ausgabefenster einzeln öffnen: <a href="?view=output">?view=output</a></p>
+</div>
+
+<!-- Ausgabe (Ausgabefenster und Solo-Modus) -->
+<canvas id="stage" class="hidden"></canvas>
+<div id="outHint" class="out-hint hidden"></div>
+
+<!-- Steuerpult -->
+<div id="panel" class="panel hidden">
+  <header class="bar">
+    <div class="title">Sound Visualizer <span id="status" class="pill">Audio aus</span></div>
+    <div class="bar-actions">
+      <button id="btnOpenOut" class="btn">Ausgabefenster öffnen</button>
+      <button id="btnFullscreen" class="btn">Vollbild</button>
+      <button id="btnClose" class="btn hidden">Menü schließen</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- Audio -->
+    <section class="card" id="secAudio">
+      <h2>Audioquelle</h2>
+      <div class="row">
+        <select id="selInput"><option value="">Standard-Mikrofon</option></select>
+        <button id="btnAudio" class="btn primary">Start</button>
+      </div>
+      <label class="slider">Eingangsverstärkung <output id="oGain"></output>
+        <input id="inGain" type="range" min="0.1" max="8" step="0.05"></label>
+      <label class="slider">Beat-Empfindlichkeit <output id="oSens"></output>
+        <input id="inSens" type="range" min="0.4" max="2.5" step="0.05"></label>
+      <div class="meter-db"><span>Pegel</span><div class="dbbar"><i id="dbFill"></i></div><output id="oDb"></output></div>
+      <p class="muted small" id="audioHint">Windows: Für Spotify auf demselben Rechner „Stereomix“ oder „CABLE Output“ wählen. DJ-Pult: Booth/Rec-Out über ein USB-Audiointerface.</p>
+    </section>
+
+    <!-- Analyse -->
+    <section class="card" id="secAnalysis">
+      <h2>Analyse</h2>
+      <div class="bpmrow">
+        <div class="bpm"><span id="oBpm">--</span><small>BPM</small></div>
+        <div id="beatLamp" class="lamp"></div>
+        <div class="conf"><small>Sicherheit</small><div class="mini"><i id="confFill"></i></div></div>
+        <button id="btnTap" class="btn">Tap</button>
+        <button id="btnLock" class="btn toggle">Lock</button>
+      </div>
+      <div class="meters" id="meters"></div>
+      <div class="mood">
+        <div><small>Energie</small><div class="mini"><i id="arFill"></i></div></div>
+        <div><small>Klang hell</small><div class="mini"><i id="brFill"></i></div></div>
+      </div>
+    </section>
+
+    <!-- Vorschau -->
+    <section class="card" id="secPreview">
+      <h2>Vorschau <span class="muted small" id="outState"></span></h2>
+      <canvas id="preview"></canvas>
+    </section>
+
+    <!-- Modi -->
+    <section class="card" id="secModes">
+      <h2>Modus</h2>
+      <div class="modes" id="modes"></div>
+      <div class="row">
+        <button id="btnAuto" class="btn toggle">Autopilot</button>
+        <label class="inline">Wechsel alle
+          <select id="selBars"><option>8</option><option>16</option><option>32</option><option>64</option></select> Takte</label>
+      </div>
+      <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
+    </section>
+
+    <!-- Farbe -->
+    <section class="card" id="secColor">
+      <h2>Farbe</h2>
+      <div class="row"><button id="btnAutoPal" class="btn toggle">Farbe nach Stimmung</button></div>
+      <div class="palettes" id="palettes"></div>
+      <label class="slider">Farbton <output id="oHue"></output>
+        <input id="inHue" type="range" min="-180" max="180" step="1"></label>
+      <label class="slider">Sättigung <output id="oSat"></output>
+        <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
+    </section>
+
+    <!-- Ausgabe -->
+    <section class="card" id="secOut">
+      <h2>Ausgabe</h2>
+      <label class="slider">Helligkeit <output id="oInt"></output>
+        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
+        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
+      <label class="slider">Beat-Blitze <output id="oFlash"></output>
+        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
+      <div class="row big">
+        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
+        <button id="btnBlack" class="btn toggle danger">Blackout</button>
+      </div>
+      <p class="muted small" id="limitsInfo"></p>
+    </section>
+  </div>
+
+  <footer class="muted small" id="keys">Tasten: 1–6 Modus · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
+</div>
+
+<script src="js/flags.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/safety.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/autopilot.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

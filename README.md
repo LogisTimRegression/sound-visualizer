@@ -1,0 +1,56 @@
+# Sound Visualizer
+
+Musik-Visualizer für den Beamer. Läuft komplett im Browser (Web Audio + WebGL), ohne Server, ohne Netzwerk, ohne Installation.
+
+## Starten
+
+Seite öffnen und eine Ansicht wählen:
+
+| Ansicht | URL | Wofür |
+|---|---|---|
+| Steuerpult | `?view=dashboard` | Laptop: Steuerung + Vorschau auf dem Laptop, „Ausgabefenster öffnen“ startet die Beamer-Ausgabe |
+| Ausgabe | `?view=output` | Nur Bild. Auf den Beamer ziehen, klicken oder `F` = Vollbild |
+| Alles in einem | `?view=solo` | iPad gespiegelt: Vollbild-Ausgabe, Tippen blendet die Steuerung ein |
+
+Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben Browser. Kein WLAN nötig.
+
+**Windows (Chrome/Edge):** Steuerpult öffnen → Audio starten → „Ausgabefenster öffnen“. Mit Erlaubnis zur Fensterverwaltung legt Chrome das Fenster direkt auf den zweiten Bildschirm, sonst hinziehen. Auf das Ausgabefenster klicken = Vollbild.
+
+**iPad Pro 2022 (M2):** Zwei Wege.
+1. *Stage Manager mit erweitertem Bildschirm* (iPadOS 16.2+): Steuerpult öffnen, „Ausgabefenster öffnen“, den neuen Tab als eigenes Fenster auf den Beamer-Bildschirm ziehen. ⚠️ Noch nicht auf echter Hardware getestet.
+2. *Gespiegelt* (sicher): `?view=solo` öffnen. Tipp aufs Bild blendet die Steuerung ein, das Publikum sieht sie dann auch. Als Web-App zum Home-Bildschirm hinzufügen, dann ohne Safari-Leiste.
+
+## Audioquellen
+
+| Situation | Lösung |
+|---|---|
+| Spotify auf demselben Windows-Rechner | „Stereomix“ aktivieren (Sound-Einstellungen → Aufnahme) oder VB-Cable installieren; im Steuerpult als Quelle wählen |
+| DJ-Pult / große Anlage | Booth- oder Rec-Out des Mixers über ein USB-Audiointerface an Laptop oder iPad (USB-C) |
+| Nichts davon | Eingebautes Mikrofon; Eingangsverstärkung runter, wenn der Pegel rot wird |
+
+Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet, sie würden das Musiksignal verfälschen.
+
+## Konfiguration
+
+- **`js/theme.js`**: alle Design- und Startwerte (Paletten, Stimmungsfarben, Abklingzeiten, Überblendung, Startwerte der Regler).
+- **`js/flags.js`**: Feature-Schalter (Modi ein/aus, Autopilot, Vorschau, Offline-Cache …) und die **Sicherheitsgrenzen** für Blitze und Strobe.
+
+## Sicherheit
+
+Alle Vollbild-Blitze (Beat-Blitze und Strobe) laufen durch eine gemeinsame Bremse: höchstens 3 pro Sekunde (WCAG 2.3.1). Strobe nur per Taste, max. 2,5 Hz, Stoß max. 4 s, danach Zwangspause. Werte in `js/flags.js`.
+
+## Aufbau
+
+```
+index.html        Einstieg, Markup aller Ansichten
+css/app.css       Oberfläche (Farben aus theme.js)
+js/audio.js       Eingang, Frequenzbänder, Onsets, BPM, Beat-Phase, Stimmung
+js/shaders.js     Modi als GLSL-Shader
+js/renderer.js    WebGL, Überblendung, Blitze, Strobe, Paletten
+js/safety.js      Strobe-Stoß/Pause, Blitz-Begrenzung
+js/autopilot.js   Moduswechsel auf Phrasen/Drops, Fenster-Bus
+js/app.js         Ansichten und Bedienung
+sw.js             Offline-Cache
+```
+
+Lokal testen: `python -m http.server` im Ordner, dann `http://localhost:8000` (Mikrofon braucht HTTPS oder localhost).

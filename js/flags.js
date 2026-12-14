@@ -1,0 +1,28 @@
+/* Feature-Flags und Sicherheitsgrenzen.
+   Features werden hier aus- und eingeschaltet (ausblenden statt loeschen). */
+window.SV = window.SV || {};
+
+SV.flags = {
+  // Welche Modi es gibt. false = Modus verschwindet aus Dashboard und Autopilot.
+  modes: { pulse: true, fields: true, shapes: true, waves: true, beams: true, foil: true },
+  autopilot: true,          // Autopilot-Funktion verfuegbar
+  autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
+  preview: true,            // Live-Vorschau im Steuerpult
+  tapTempo: true,           // Tap-Taste und BPM-Lock
+  keyboardShortcuts: true,  // Tastenkuerzel im Steuerpult
+  screenPlacement: true,    // Chrome/Edge: Ausgabefenster automatisch auf zweiten Bildschirm legen
+  offlineCache: true,       // Service Worker: App laeuft nach erstem Laden offline
+  debugOverlay: false       // Messwerte als Text in der Ausgabe
+};
+
+/* Sicherheitsgrenzen gegen Ueberstimulation.
+   Orientierung: WCAG 2.3.1 erlaubt hoechstens 3 Blitze pro Sekunde. */
+SV.limits = {
+  maxFlashesPerSecond: 3,   // harte Obergrenze fuer ALLE Vollbild-Blitze (Beat-Blitz + Strobe), gleitendes 1-s-Fenster
+  strobeMaxHz: 2.5,         // Strobe-Frequenz nie hoeher
+  strobeOnMs: 50,           // Dauer eines Strobe-Blitzes
+  strobeBurstSec: 4,        // laengster Strobe-Stoss am Stueck, danach Zwangspause
+  strobeCooldownSec: 8,     // Pause nach einem vollen Stoss
+  flashMaxContrast: 0.8,    // maximaler Helligkeitssprung bei Beat-Blitzen (0..1)
+  maxBrightness: 1.0        // Deckel fuer die Gesamthelligkeit (0..1)
+};

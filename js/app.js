@@ -1,0 +1,377 @@
+/* Start, Ansichten (Steuerpult / Ausgabe / Solo) und Bedienung. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const T = SV.theme, F = SV.flags, L = SV.limits;
+  const STORE = 'sv-state-v1';
+
+  // Theme als CSS-Variablen
+  const root = document.documentElement.style;
+  for (const [k, v] of Object.entries(T.ui)) root.setProperty('--' + k, v);
+
+  const params = new URLSearchParams(location.search);
+  const view = params.get('view');
+
+  if (F.offlineCache && 'serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  const emptyFeatures = () => ({
+    active: false, silent: true, level: 0, bass: 0, lowMid: 0, mid: 0, high: 0,
+    spec: new Array(16).fill(0), onsetCount: 0, beatCount: 0, beatPhase: 0,
+    bpm: 120, bpmConf: 0, bpmLocked: false, arousal: 0.5, brightness: 0.5, inputDb: -100
+  });
+
+  function loadState() {
+    const d = JSON.parse(JSON.stringify(T.defaults));
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+      Object.assign(d, saved);
+      d.rotation = Object.assign({}, T.defaults.rotation, saved.rotation || {});
+    } catch (e) { /* Standardwerte */ }
+    if (!F.modes[d.mode]) d.mode = SV.MODES.find(m => F.modes[m.id]).id;
+    if (!F.autopilot) d.autopilot = false;
+    d.blackout = false;
+    d.strobe = { active: false, cooldown: 0, left: 0 };
+    return d;
+  }
+  function saveState(s) {
+    const { strobe, blackout, ...keep } = s;
+    try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
+  }
+
+  function fullscreen(el) {
+    const d = document;
+    if (d.fullscreenElement || d.webkitFullscreenElement) {
+      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      return;
+    }
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fn) fn.call(el);
+  }
+
+  function autoHideCursor() {
+    let t;
+    const show = () => {
+      document.body.classList.remove('hide-cursor');
+      clearTimeout(t);
+      t = setTimeout(() => document.body.classList.add('hide-cursor'), 2000);
+    };
+    window.addEventListener('mousemove', show);
+    show();
+  }
+
+  /* ---------------- Ausgabefenster ---------------- */
+  function runOutput() {
+    document.title = 'Ausgabe · Sound Visualizer';
+    const stage = $('stage'), hint = $('outHint');
+    stage.classList.remove('hidden');
+    let input = { f: emptyFeatures(), s: loadState() };
+    let lastMsg = 0;
+    const bus = new SV.Bus('sv-bus');
+    bus.on(m => {
+      if (m && m.t === 'frame') { input = { f: m.f, s: m.s }; lastMsg = performance.now(); }
+    });
+    bus.post({ t: 'hello' });
+    const r = new SV.Renderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input });
+    r.start();
+    setInterval(() => {
+      const waiting = performance.now() - lastMsg > 2000;
+      hint.classList.toggle('hidden', !waiting);
+      hint.textContent = 'Warte auf Steuerpult … Klick oder F = Vollbild';
+      bus.post({ t: 'outAlive', fps: Math.round(r.fps) });
+    }, 1000);
+    stage.addEventListener('dblclick', () => fullscreen(document.documentElement));
+    stage.addEventListener('click', () => {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) fullscreen(document.documentElement);
+    });
+    window.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') fullscreen(document.documentElement); });
+    autoHideCursor();
+  }
+
+  /* ---------------- Steuerpult / Solo ---------------- */
+  function runController(solo) {
+    const s = loadState();
+    const engine = new SV.AudioEngine();
+    engine.setGain(s.gain);
+    engine.sensitivity = s.sensitivity;
+    const strobe = new SV.StrobeControl(L);
+    const pilot = new SV.Autopilot();
+    const bus = solo ? null : new SV.Bus('sv-bus');
+    const panel = $('panel');
+    panel.classList.remove('hidden');
+    const changed = () => saveState(s);
+    let outAliveAt = 0, outFps = 0;
+
+    // Renderer: Solo = Vollbild-Buehne, Steuerpult = Vorschau
+    let renderer = null;
+    const getInput = () => ({ f: engine.f, s });
+    if (solo) {
+      $('stage').classList.remove('hidden');
+      panel.classList.add('overlay', 'hidden');
+      $('btnOpenOut').classList.add('hidden');
+      $('btnClose').classList.remove('hidden');
+      $('secPreview').classList.add('hidden');
+      renderer = new SV.Renderer($('stage'), { pixelRatio: T.render.outputPixelRatio, getInput });
+      const hint = $('outHint');
+      hint.textContent = 'Tippen = Steuerung einblenden';
+      hint.classList.remove('hidden');
+      setTimeout(() => hint.classList.add('hidden'), 5000);
+      $('stage').addEventListener('click', () => { panel.classList.remove('hidden'); hint.classList.add('hidden'); });
+      $('btnClose').addEventListener('click', () => panel.classList.add('hidden'));
+      panel.classList.remove('hidden'); // beim Start offen, damit Audio gestartet werden kann
+    } else if (F.preview) {
+      renderer = new SV.Renderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput });
+    } else {
+      $('secPreview').classList.add('hidden');
+    }
+    try { renderer && renderer.start(); } catch (e) { console.error(e); }
+
+    if (bus) {
+      bus.on(m => {
+        if (m.t === 'outAlive') { outAliveAt = performance.now(); outFps = m.fps; }
+      });
+    }
+
+    /* --- Audio --- */
+    const status = $('status');
+    const setStatus = (txt, cls) => { status.textContent = txt; status.className = 'pill ' + (cls || ''); };
+    if (!SV.AudioEngine.supported()) {
+      setStatus('Kein Mikrofonzugriff (HTTPS nötig)', 'err');
+      $('btnAudio').disabled = true;
+    }
+    async function fillInputs() {
+      try {
+        const list = await engine.listInputs();
+        const sel = $('selInput');
+        const cur = sel.value || s.deviceId || '';
+        sel.innerHTML = '<option value="">Standard-Mikrofon</option>';
+        list.forEach((d, i) => {
+          if (!d.deviceId || d.deviceId === 'default') return;
+          const o = document.createElement('option');
+          o.value = d.deviceId;
+          o.textContent = d.label || ('Eingang ' + (i + 1));
+          sel.appendChild(o);
+        });
+        if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+      } catch (e) { /* ignorieren */ }
+    }
+    fillInputs();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', fillInputs);
+    }
+    $('btnAudio').addEventListener('click', async () => {
+      if (engine.running) {
+        await engine.stop();
+        $('btnAudio').textContent = 'Start';
+        setStatus('Audio aus');
+        return;
+      }
+      try {
+        setStatus('Starte …');
+        await engine.start($('selInput').value || undefined);
+        s.deviceId = $('selInput').value;
+        changed();
+        $('btnAudio').textContent = 'Stop';
+        setStatus(engine.deviceLabel ? 'Hört: ' + engine.deviceLabel.slice(0, 40) : 'Audio an', 'on');
+        fillInputs(); // nach der Freigabe gibt es Geraetenamen
+      } catch (e) {
+        setStatus('Fehler: ' + (e.name === 'NotAllowedError' ? 'Mikrofon nicht erlaubt' : e.message), 'err');
+      }
+    });
+    $('selInput').addEventListener('change', () => {
+      if (engine.running) { engine.running = false; $('btnAudio').click(); }
+    });
+
+    /* --- Regler --- */
+    function slider(id, outId, key, fmt, onSet) {
+      const el = $(id), out = $(outId);
+      el.value = s[key];
+      out.textContent = fmt(s[key]);
+      el.addEventListener('input', () => {
+        s[key] = parseFloat(el.value);
+        out.textContent = fmt(s[key]);
+        if (onSet) onSet(s[key]);
+        changed();
+      });
+    }
+    const pct = v => Math.round(v * 100) + ' %';
+    slider('inGain', 'oGain', 'gain', v => '×' + v.toFixed(2), v => engine.setGain(v));
+    slider('inSens', 'oSens', 'sensitivity', v => v.toFixed(2), v => { engine.sensitivity = v; });
+    slider('inHue', 'oHue', 'hue', v => Math.round(v) + '°');
+    slider('inSat', 'oSat', 'saturation', pct);
+    slider('inInt', 'oInt', 'intensity', pct);
+    slider('inSpeed', 'oSpeed', 'speed', v => '×' + v.toFixed(2));
+    slider('inFlash', 'oFlash', 'flashAmount', pct);
+
+    /* --- Modi --- */
+    const modeBox = $('modes');
+    const modeBtns = {};
+    for (const m of SV.MODES) {
+      if (!F.modes[m.id]) continue;
+      const b = document.createElement('button');
+      b.className = 'btn mode';
+      b.innerHTML = '<b>' + m.key + ' ' + m.name + '</b><span>' + m.hint + '</span><i class="rot"></i>';
+      b.addEventListener('click', e => {
+        if (e.target.classList.contains('rot')) {
+          s.rotation[m.id] = s.rotation[m.id] === false;
+        } else {
+          setMode(m.id, true);
+        }
+        refresh();
+        changed();
+      });
+      modeBox.appendChild(b);
+      modeBtns[m.id] = b;
+    }
+    function setMode(id, manual) {
+      if (!F.modes[id]) return;
+      s.mode = id;
+      if (manual) pilot.reset();
+    }
+    if (!F.autopilot) { $('btnAuto').classList.add('hidden'); $('selBars').parentElement.classList.add('hidden'); }
+    $('btnAuto').addEventListener('click', () => { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); });
+    $('selBars').value = String(s.autopilotBars);
+    $('selBars').addEventListener('change', () => { s.autopilotBars = parseInt($('selBars').value, 10); changed(); });
+
+    /* --- Paletten --- */
+    const palBox = $('palettes');
+    const palBtns = {};
+    for (const [name, cols] of Object.entries(T.palettes)) {
+      const d = document.createElement('div');
+      d.className = 'pal';
+      d.style.background = 'linear-gradient(90deg,' + cols.join(',') + ')';
+      d.innerHTML = '<span>' + name + '</span>';
+      d.addEventListener('click', () => { s.palette = name; s.autoPalette = false; refresh(); changed(); });
+      palBox.appendChild(d);
+      palBtns[name] = d;
+    }
+    $('btnAutoPal').addEventListener('click', () => { s.autoPalette = !s.autoPalette; refresh(); changed(); });
+
+    /* --- Strobe / Blackout --- */
+    const sb = $('btnStrobe');
+    const strobeDown = e => { e.preventDefault(); strobe.press(performance.now()); };
+    const strobeUp = e => { e && e.preventDefault(); strobe.release(performance.now()); };
+    sb.addEventListener('pointerdown', strobeDown);
+    sb.addEventListener('pointerup', strobeUp);
+    sb.addEventListener('pointercancel', strobeUp);
+    sb.addEventListener('pointerleave', strobeUp);
+    sb.addEventListener('contextmenu', e => e.preventDefault());
+    $('btnBlack').addEventListener('click', () => { s.blackout = !s.blackout; refresh(); });
+    $('limitsInfo').textContent = 'Sicherheitsgrenzen: max. ' + L.maxFlashesPerSecond + ' Blitze/s gesamt, Strobe ≤ ' +
+      L.strobeMaxHz + ' Hz, Stoß max. ' + L.strobeBurstSec + ' s, danach bis zu ' + L.strobeCooldownSec + ' s Pause.';
+
+    /* --- Tempo --- */
+    if (!F.tapTempo) { $('btnTap').classList.add('hidden'); $('btnLock').classList.add('hidden'); }
+    $('btnTap').addEventListener('click', () => engine.tap());
+    $('btnLock').addEventListener('click', () => engine.setLock(!engine.f.bpmLocked));
+
+    /* --- Ausgabefenster --- */
+    let outWin = null;
+    $('btnOpenOut').addEventListener('click', async () => {
+      let feat = 'popup,width=960,height=540';
+      if (F.screenPlacement && 'getScreenDetails' in window) {
+        try {
+          const sd = await window.getScreenDetails();
+          const ext = sd.screens.find(x => x !== sd.currentScreen) || null;
+          if (ext) feat = 'popup,left=' + ext.availLeft + ',top=' + ext.availTop + ',width=' + ext.availWidth + ',height=' + ext.availHeight;
+        } catch (e) { /* keine Berechtigung: normales Fenster */ }
+      }
+      const url = location.pathname + '?view=output';
+      outWin = window.open(url, 'sv-output', feat);
+      if (!outWin) alertHint('Popup blockiert. Bitte Popups für diese Seite erlauben.');
+    });
+    function alertHint(t) { setStatus(t, 'err'); }
+    $('btnFullscreen').addEventListener('click', () => fullscreen(document.documentElement));
+
+    /* --- Tastatur --- */
+    if (F.keyboardShortcuts) {
+      let spaceDown = false;
+      window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+        const m = SV.MODES.find(x => x.key === e.key);
+        if (m) { setMode(m.id, true); refresh(); changed(); return; }
+        const k = e.key.toLowerCase();
+        if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
+        else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
+        else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
+        else if (k === 't' && F.tapTempo) engine.tap();
+        else if (k === 'l' && F.tapTempo) engine.setLock(!engine.f.bpmLocked);
+        else if (k === 'f') fullscreen(document.documentElement);
+        else if (k === 'escape' && solo) panel.classList.add('hidden');
+      });
+      window.addEventListener('keyup', e => {
+        if (e.code === 'Space') { spaceDown = false; strobe.release(performance.now()); }
+      });
+    } else {
+      $('keys').classList.add('hidden');
+    }
+
+    /* --- Anzeige --- */
+    const meterBars = [];
+    for (let i = 0; i < 16; i++) { const b = document.createElement('i'); $('meters').appendChild(b); meterBars.push(b); }
+
+    function refresh() {
+      for (const [id, b] of Object.entries(modeBtns)) {
+        b.classList.toggle('on', s.mode === id);
+        b.querySelector('.rot').textContent = s.rotation[id] === false ? '' : '✓';
+      }
+      $('btnAuto').classList.toggle('on', s.autopilot);
+      $('btnAutoPal').classList.toggle('on', s.autoPalette);
+      palBox.classList.toggle('disabled', s.autoPalette);
+      for (const [n, d] of Object.entries(palBtns)) d.classList.toggle('on', !s.autoPalette && s.palette === n);
+      $('btnBlack').classList.toggle('on', s.blackout);
+      $('btnLock').classList.toggle('on', engine.f.bpmLocked);
+    }
+    refresh();
+
+    let lastBeatUi = -1, lampOff = 0, lastTick = performance.now(), lastLocked = null;
+    function tick() {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - lastTick) / 1000);
+      lastTick = now;
+      const f = engine.f;
+      s.strobe = strobe.update(now);
+      if (s.autopilot && F.autopilot && engine.running) {
+        const next = pilot.update(f, s, dt);
+        if (next) { setMode(next, false); refresh(); }
+      }
+      if (bus) bus.post({ t: 'frame', f, s });
+    }
+    setInterval(tick, 16);
+
+    function ui() {
+      const f = engine.f;
+      const now = performance.now();
+      $('oBpm').textContent = engine.running && (f.bpmConf > 0.15 || f.bpmLocked) ? Math.round(f.bpm) : '--';
+      $('confFill').style.width = Math.round(Math.min(1, f.bpmConf) * 100) + '%';
+      if (f.beatCount !== lastBeatUi) { lastBeatUi = f.beatCount; $('beatLamp').classList.add('on'); lampOff = now + 90; }
+      if (now > lampOff) $('beatLamp').classList.remove('on');
+      for (let i = 0; i < 16; i++) meterBars[i].style.height = Math.max(2, f.spec[i] * 100) + '%';
+      $('arFill').style.width = Math.round(f.arousal * 100) + '%';
+      $('brFill').style.width = Math.round(f.brightness * 100) + '%';
+      const db = engine.running ? f.inputDb : -100;
+      $('dbFill').style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
+      $('dbFill').classList.toggle('clip', db > -1);
+      $('oDb').textContent = engine.running ? (db > -99 ? db.toFixed(0) + ' dB' : '–') : 'aus';
+      if (lastLocked !== f.bpmLocked) { lastLocked = f.bpmLocked; refresh(); }
+      const st = s.strobe;
+      sb.classList.toggle('on', st.active);
+      sb.classList.toggle('cool', st.cooldown > 0);
+      $('strobeInfo').textContent = st.active ? 'noch ' + st.left.toFixed(1) + ' s' : st.cooldown > 0 ? 'Pause ' + st.cooldown.toFixed(1) + ' s' : 'halten';
+      if (!solo) {
+        const alive = now - outAliveAt < 2500;
+        $('outState').textContent = alive ? '· Ausgabefenster verbunden (' + outFps + ' fps)' : '· kein Ausgabefenster offen';
+      }
+      requestAnimationFrame(ui);
+    }
+    requestAnimationFrame(ui);
+
+    // Debug-/Testzugriff
+    SV.app = { engine, state: s, strobe, renderer };
+  }
+
+  if (view === 'output') runOutput();
+  else if (view === 'dashboard') runController(false);
+  else if (view === 'solo') runController(true);
+  else $('landing').classList.remove('hidden');
+})();
