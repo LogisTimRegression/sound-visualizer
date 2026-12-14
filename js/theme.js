@@ -43,8 +43,48 @@ SV.theme = {
     strobeColor: '#ffffff'
   },
 
+  // Stilrichtungen. palette: eigene Farbwelt bei "Farbe nach Stimmung" (dunkel..hell nach Klangfarbe).
+  // "auto" erkennt den Stil aus BPM, Energie und Onset-Dichte.
+  // bpm: Suchbereich der Tempo-Erkennung, center = bevorzugtes Tempo (gegen Oktavfehler)
+  // speed/flash: Faktoren auf die Regler, flashEvery: Blitz nur jeden n-ten Beat, pulseDecaySec: Abklingen des Beat-Impulses
+  // energy: Stimmungs-Energie fuer die Farbwahl (null = nur gemessen), modeFadeSec: Ueberblendung
+  // minBars: Autopilot wechselt fruehestens nach so vielen Takten, modes: Gewichte im Autopilot
+  styles: {
+    ambient: {
+      name: 'Ambient', bpm: { min: 60, max: 120, center: 85 },
+      palette: { dark: ['#050a24', '#1d3a6e', '#5fa8d3'], bright: ['#062a2a', '#3aa89a', '#cfe8dc'] },
+      speed: 0.45, flash: 0, pulseDecaySec: 0.8, energy: 0.1, modeFadeSec: 4.0, minBars: 32,
+      modes: { pulse: 0, fields: 1, shapes: 0.15, waves: 1, beams: 0.2, foil: 0.9 }
+    },
+    house: {
+      name: 'House', bpm: { min: 110, max: 130, center: 124 },
+      palette: { dark: ['#2a0a3a', '#c2185b', '#ff9e40'], bright: ['#3a0f4a', '#ff5e62', '#ffd166'] },
+      speed: 0.9, flash: 0.7, pulseDecaySec: 0.25, energy: 0.6, modeFadeSec: 1.5, minBars: 8,
+      modes: { pulse: 1, fields: 0.7, shapes: 0.6, waves: 0.5, beams: 0.8, foil: 0.4 }
+    },
+    techno: {
+      name: 'Techno', bpm: { min: 125, max: 150, center: 134 },
+      palette: { dark: ['#000000', '#d00020', '#ffffff'], bright: ['#02040c', '#0057ff', '#e8f4ff'] },
+      speed: 1.2, flash: 0.9, pulseDecaySec: 0.16, energy: 0.8, modeFadeSec: 0.8, minBars: 8,
+      modes: { pulse: 1, fields: 0.2, shapes: 1, waves: 0.3, beams: 1, foil: 0.2 }
+    },
+    fast: {
+      name: 'Schnell', bpm: { min: 150, max: 190, center: 172 },
+      palette: { dark: ['#0a0018', '#7d00ff', '#39ff14'], bright: ['#140028', '#ff00c8', '#00ffd5'] },
+      speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.10, energy: 1.0, modeFadeSec: 0.4, minBars: 8,
+      modes: { pulse: 1, fields: 0.1, shapes: 1, waves: 0.2, beams: 1, foil: 0.1 }
+    }
+  },
+  // Neutrale Werte, solange Auto noch keinen Stil erkannt hat
+  styleNeutral: {
+    name: 'Neutral', bpm: { min: 70, max: 187, center: 120 },
+    speed: 1, flash: 0.8, pulseDecaySec: 0.22, energy: null, modeFadeSec: 1.2, minBars: 8,
+    modes: { pulse: 1, fields: 1, shapes: 1, waves: 1, beams: 1, foil: 1 }
+  },
+
   // Startwerte des Steuerpults (werden danach im Browser gespeichert)
   defaults: {
+    style: 'auto',     // auto | ambient | house | techno | fast
     mode: 'pulse',
     autopilot: true,
     autopilotBars: 16,

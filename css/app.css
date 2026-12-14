@@ -84,4 +84,7 @@ select { background: var(--panel2); color: var(--text); border: 1px solid var(--
 .pal span { position: absolute; left: 6px; bottom: 3px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
 .palettes.disabled { opacity: .45; }
 
+.styles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.styles .btn { padding: 12px 4px; font-weight: 600; }
+.styles .btn.detected { border-color: var(--accent2); }
 footer { margin-top: 12px; }

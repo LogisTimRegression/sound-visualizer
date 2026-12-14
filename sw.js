@@ -1,7 +1,7 @@
 /* Offline-Cache: App-Dateien werden beim ersten Laden gespeichert. Version erhoehen, wenn sich Dateien aendern. */
-const CACHE = 'sv-v1';
+const CACHE = 'sv-v2';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/flags.js', 'js/theme.js', 'js/safety.js', 'js/audio.js',
-  'js/shaders.js', 'js/renderer.js', 'js/autopilot.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg'];
+  'js/shaders.js', 'js/renderer.js', 'js/autopilot.js', 'js/style.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

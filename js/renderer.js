@@ -136,9 +136,19 @@ window.SV = window.SV || {};
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     }
 
-    _targetPalette(f, s) {
+    _targetPalette(f, s, sp) {
       let pal;
-      if (s.autoPalette) pal = moodPalette(f.arousal, f.brightness);
+      if (s.autoPalette) {
+        // Stil zieht die gemessene Energie in seine Richtung
+        if (sp.palette) {
+          // eigene Farbwelt des Stils, Klangfarbe waehlt zwischen dunkler und heller Variante
+          const d = sp.palette.dark.map(hexToRgb), b = sp.palette.bright.map(hexToRgb);
+          pal = d.map((c, i) => lerp3(c, b[i], f.brightness));
+        } else {
+          const ar = sp.energy == null ? f.arousal : f.arousal * 0.4 + sp.energy * 0.6;
+          pal = moodPalette(ar, f.brightness);
+        }
+      }
       else pal = (SV.theme.palettes[s.palette] || SV.theme.palettes.Nacht).map(hexToRgb);
       if (s.hue || s.saturation !== 1) pal = pal.map(c => adjust(c, s.hue || 0, s.saturation));
       return pal;
@@ -152,6 +162,7 @@ window.SV = window.SV || {};
       if (dt > 0.1) dt = 0.1;
       this.fps += (1 / dt - this.fps) * 0.05;
       const R = this.R, L = this.L;
+      const sp = s.styleP || SV.theme.styleNeutral;
 
       // Beat-Ereignisse
       const strobe = s.strobe || { active: false };
@@ -160,9 +171,10 @@ window.SV = window.SV || {};
       if (newBeat) {
         this.lastBeat = f.beatCount;
         this.pulse = 1;
-        if (!strobe.active && s.flashAmount > 0 && this.gov.allow(now)) this.flash = 1;
+        const every = sp.flashEvery || 1;
+        if (!strobe.active && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
       }
-      this.pulse *= Math.exp(-dt / R.pulseDecaySec);
+      this.pulse *= Math.exp(-dt / (sp.pulseDecaySec || R.pulseDecaySec));
       this.flash *= Math.exp(-dt / R.flashDecaySec);
 
       // Strobe: Takt am Beat ausgerichtet, nie schneller als strobeMaxHz
@@ -186,13 +198,13 @@ window.SV = window.SV || {};
       this.black += (blackTarget - this.black) * (1 - Math.exp(-dt / (R.blackoutFadeSec / 3)));
 
       // Palette weich nachziehen
-      const target = this._targetPalette(f, s);
+      const target = this._targetPalette(f, s, sp);
       if (!this.pal) this.pal = target;
       const k = 1 - Math.exp(-dt / (R.paletteBlendSec / 3));
       this.pal = this.pal.map((c, i) => lerp3(c, target[i], k));
 
       // Musikalische Zeit: schneller bei mehr Energie
-      this.t += dt * (s.speed || 1) * (0.5 + 0.9 * (f.level || 0));
+      this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.5 + 0.9 * (f.level || 0));
 
       // Moduswechsel mit Ueberblendung
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
@@ -202,13 +214,13 @@ window.SV = window.SV || {};
         this.cur = mode;
         this.fade = 0;
       }
-      if (this.fade < 1) this.fade = Math.min(1, this.fade + dt / R.modeFadeSec);
+      if (this.fade < 1) this.fade = Math.min(1, this.fade + dt / (sp.modeFadeSec || R.modeFadeSec));
 
       this._resize();
       const gl = this.gl;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       gl.disable(gl.BLEND);
-      const flashAmt = this.flash * (s.flashAmount || 0) * L.flashMaxContrast;
+      const flashAmt = this.flash * (s.flashAmount || 0) * (sp.flash == null ? 1 : Math.min(1, sp.flash)) * L.flashMaxContrast;
       const common = { f, s, flashAmt, strobeVal };
       if (this.fade < 1 && this.prev && this.prev !== this.cur) {
         this._draw(this.prev, 1, common);

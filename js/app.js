@@ -32,10 +32,13 @@
     if (!F.autopilot) d.autopilot = false;
     d.blackout = false;
     d.strobe = { active: false, cooldown: 0, left: 0 };
+    if (d.style !== 'auto' && !T.styles[d.style]) d.style = 'auto';
+    d.styleId = null;
+    d.styleP = T.styleNeutral;
     return d;
   }
   function saveState(s) {
-    const { strobe, blackout, ...keep } = s;
+    const { strobe, blackout, styleId, styleP, ...keep } = s;
     try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
   }
 
@@ -96,6 +99,7 @@
     engine.sensitivity = s.sensitivity;
     const strobe = new SV.StrobeControl(L);
     const pilot = new SV.Autopilot();
+    const detector = new SV.StyleDetector();
     const bus = solo ? null : new SV.Bus('sv-bus');
     const panel = $('panel');
     panel.classList.remove('hidden');
@@ -247,6 +251,25 @@
     }
     $('btnAutoPal').addEventListener('click', () => { s.autoPalette = !s.autoPalette; refresh(); changed(); });
 
+    /* --- Stil --- */
+    const styleBox = $('styles');
+    const styleBtns = {};
+    const styleIds = ['auto'].concat(Object.keys(T.styles));
+    for (const id of styleIds) {
+      const b = document.createElement('button');
+      b.className = 'btn toggle';
+      b.textContent = id === 'auto' ? 'Auto' : T.styles[id].name;
+      b.addEventListener('click', () => setStyle(id));
+      styleBox.appendChild(b);
+      styleBtns[id] = b;
+    }
+    function setStyle(id) {
+      s.style = id;
+      if (id === 'auto') detector.reset();
+      refresh();
+      changed();
+    }
+
     /* --- Strobe / Blackout --- */
     const sb = $('btnStrobe');
     const strobeDown = e => { e.preventDefault(); strobe.press(performance.now()); };
@@ -294,6 +317,7 @@
         if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
         else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
+        else if (k === 's') setStyle(styleIds[(styleIds.indexOf(s.style) + 1) % styleIds.length]);
         else if (k === 't' && F.tapTempo) engine.tap();
         else if (k === 'l' && F.tapTempo) engine.setLock(!engine.f.bpmLocked);
         else if (k === 'f') fullscreen(document.documentElement);
@@ -320,6 +344,12 @@
       palBox.classList.toggle('disabled', s.autoPalette);
       for (const [n, d] of Object.entries(palBtns)) d.classList.toggle('on', !s.autoPalette && s.palette === n);
       $('btnBlack').classList.toggle('on', s.blackout);
+      for (const [id, b] of Object.entries(styleBtns)) {
+        b.classList.toggle('on', s.style === id);
+        b.classList.toggle('detected', s.style === 'auto' && s.styleId === id);
+      }
+      $('styleState').textContent = s.style === 'auto'
+        ? (s.styleId ? '· erkannt: ' + T.styles[s.styleId].name : '· erkennt …') : '· fest';
       $('btnLock').classList.toggle('on', engine.f.bpmLocked);
     }
     refresh();
@@ -331,6 +361,15 @@
       lastTick = now;
       const f = engine.f;
       s.strobe = strobe.update(now);
+      const det = detector.update(f, now);
+      const st = SV.resolveStyle(s.style, det);
+      if (st.id !== s.styleId) {
+        s.styleId = st.id;
+        if (s.autopilot) pilot.force = true; // passenden Modus sofort waehlen
+        refresh();
+      }
+      s.styleP = st.p;
+      engine.setTempoRange(st.p.bpm);
       if (s.autopilot && F.autopilot && engine.running) {
         const next = pilot.update(f, s, dt);
         if (next) { setMode(next, false); refresh(); }

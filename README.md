@@ -20,6 +20,14 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 1. *Stage Manager mit erweitertem Bildschirm* (iPadOS 16.2+): Steuerpult öffnen, „Ausgabefenster öffnen“, den neuen Tab als eigenes Fenster auf den Beamer-Bildschirm ziehen. ⚠️ Noch nicht auf echter Hardware getestet.
 2. *Gespiegelt* (sicher): `?view=solo` öffnen. Tipp aufs Bild blendet die Steuerung ein, das Publikum sieht sie dann auch. Als Web-App zum Home-Bildschirm hinzufügen, dann ohne Safari-Leiste.
 
+## Stile
+
+Im Steuerpult unter „Stil“: **Auto**, Ambient, House, Techno, Schnell (DnB, Hardstyle).
+
+- **Auto** erkennt den Stil aus Tempo, Puls-Sicherheit, Energie und Perkussivität (stabil nach ca. 3 s, Wechsel erst nach 6 s).
+- Ein **fester Stil** grenzt die Tempo-Erkennung ein (z. B. Schnell: 150–190 BPM, verhindert halbe Tempi bei DnB) und setzt Farbwelt, Bewegungstempo, Blitze, Abklingzeit, Überblendung und welche Modi der Autopilot bevorzugt.
+- Werte je Stil in `js/theme.js` unter `styles`, Erkennungsregeln in `js/style.js`.
+
 ## Audioquellen
 
 | Situation | Lösung |
@@ -49,6 +57,7 @@ js/shaders.js     Modi als GLSL-Shader
 js/renderer.js    WebGL, Überblendung, Blitze, Strobe, Paletten
 js/safety.js      Strobe-Stoß/Pause, Blitz-Begrenzung
 js/autopilot.js   Moduswechsel auf Phrasen/Drops, Fenster-Bus
+js/style.js       Stil-Erkennung und aktive Stil-Parameter
 js/app.js         Ansichten und Bedienung
 sw.js             Offline-Cache
 ```

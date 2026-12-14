@@ -15,13 +15,14 @@ window.SV = window.SV || {};
       this.gain = 1;
       this.sensitivity = 1;
       this.deviceLabel = '';
+      this.tempoRange = { min: 70, max: 187, center: 120 };
       this.f = {
         active: false, silent: true,
         level: 0, bass: 0, lowMid: 0, mid: 0, high: 0,
         spec: new Array(SPEC_BANDS).fill(0),
         onsetCount: 0, beatCount: 0, beatPhase: 0,
         bpm: 120, bpmConf: 0, bpmLocked: false,
-        arousal: 0.5, brightness: 0.5, inputDb: -100
+        arousal: 0.5, brightness: 0.5, inputDb: -100, onsetRate: 0, punch: 0.5
       };
     }
 
@@ -92,6 +93,24 @@ window.SV = window.SV || {};
     }
 
     setLock(on) { this.f.bpmLocked = !!on; }
+
+    /* Suchbereich der Tempo-Erkennung (aus dem Stil). Aktuelles Tempo per Oktave hineinschieben. */
+    setTempoRange(r) {
+      const cur = this.tempoRange;
+      if (cur && cur.min === r.min && cur.max === r.max && cur.center === r.center) return;
+      this.tempoRange = { min: r.min, max: r.max, center: r.center };
+      if (this.f.bpmLocked) return;
+      // Oktave waehlen, die der bevorzugten Mitte am naechsten liegt und im Bereich ist
+      const b = this.f.bpm;
+      let best = b, bd = Infinity;
+      for (const c of [b / 2, b, b * 2]) {
+        if (c < r.min * 0.97 || c > r.max * 1.03) continue;
+        const d = Math.abs(Math.log2(c / r.center));
+        if (d < bd) { bd = d; best = c; }
+      }
+      this.f.bpm = clamp(best, r.min, r.max);
+      this.candCount = 0;
+    }
 
     /* Tap-Tempo: setzt BPM und Phase, sperrt die automatische Erkennung */
     tap() {
@@ -269,6 +288,7 @@ window.SV = window.SV || {};
       // Stimmung: Energie (Tempo, Onset-Dichte, Pegel) und Klangfarbe (spektraler Schwerpunkt)
       while (this.onsetTimes.length && now - this.onsetTimes[0] > 4000) this.onsetTimes.shift();
       const onsetRate = this.onsetTimes.length / 4;
+      f.onsetRate = onsetRate;
       if (!silent && wsum > 0) {
         const centroidHz = (csum / wsum) * this.hz;
         const br = clamp(Math.log2(centroidHz / 300) / Math.log2(4000 / 300), 0, 1);
@@ -296,19 +316,26 @@ window.SV = window.SV || {};
       let r0 = 0;
       for (let i = 0; i < L; i++) { x[i] -= mean; r0 += x[i] * x[i]; }
       r0 /= L;
+      // Perkussivitaet: wie spitz die Onset-Huellkurve ist (Drums hoch, Flaechen niedrig)
+      let mx = 0;
+      for (let i = 0; i < L; i++) if (x[i] > mx) mx = x[i];
+      const crest = r0 > 0 ? mx / Math.sqrt(r0) : 0;
+      f.punch += (clamp((crest - 2) / 4, 0, 1) - f.punch) * 0.2;
       if (r0 < 1e-6) return;
       const ac = lag => {
         let s = 0;
         for (let i = 0; i + lag < L; i++) s += x[i] * x[i + lag];
         return s / (L - lag);
       };
-      const minLag = 32, maxLag = 86;
+      const tr = this.tempoRange;
+      const minLag = Math.max(2, Math.floor(60 * ENV_RATE / tr.max));
+      const maxLag = Math.ceil(60 * ENV_RATE / tr.min);
       const acv = new Float32Array(maxLag * 2 + 2);
       for (let l = minLag - 1; l <= Math.min(maxLag * 2 + 1, L - 1); l++) acv[l] = ac(l);
       let best = -1, bestScore = -Infinity;
       for (let l = minLag; l <= maxLag; l++) {
         const bpm = 60 * ENV_RATE / l;
-        const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.6, 2));
+        const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / tr.center) / 0.6, 2));
         const score = (acv[l] + 0.5 * (acv[2 * l] || 0)) * (0.5 + 0.5 * prior);
         if (score > bestScore) { bestScore = score; best = l; }
       }

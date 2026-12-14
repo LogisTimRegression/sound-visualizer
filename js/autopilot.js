@@ -11,6 +11,7 @@ window.SV = window.SV || {};
       this.since = performance.now();
       this.short = 0;
       this.long = 0;
+      this.force = false;
     }
 
     /* Gibt einen neuen Modus zurueck oder null */
@@ -20,13 +21,15 @@ window.SV = window.SV || {};
       this.long += ((f.level || 0) - this.long) * k(8);
       if (this.lastBeat === null) this.lastBeat = f.beatCount;
       const now = performance.now();
-      let change = false;
+      let change = this.force;
+      this.force = false;
       if (f.beatCount !== this.lastBeat) {
         this.beats += f.beatCount - this.lastBeat;
         this.lastBeat = f.beatCount;
         const bars = this.beats / 4;
         const onDownbeat = this.beats % 4 === 0;
-        if (onDownbeat && bars >= s.autopilotBars) change = true;
+        const minBars = Math.max(s.autopilotBars, (s.styleP && s.styleP.minBars) || 0);
+        if (onDownbeat && bars >= minBars) change = true;
         // Drop: kurzfristige Energie springt deutlich ueber den Schnitt
         if (onDownbeat && bars >= 4 && this.short > this.long * 1.5 && this.long > 0.08) change = true;
       }
@@ -38,7 +41,11 @@ window.SV = window.SV || {};
       const enabled = SV.MODES.filter(m => SV.flags.modes[m.id] && s.rotation[m.id] !== false && m.id !== s.mode);
       if (!enabled.length) return null;
       const ar = f.arousal == null ? 0.5 : f.arousal;
-      const weights = enabled.map(m => 0.15 + (m.energetic ? ar : 1 - ar));
+      const sp = s.styleP || SV.theme.styleNeutral;
+      // erkannter/gewaehlter Stil bestimmt die Gewichte, ohne Stil entscheidet die Energie
+      const weights = enabled.map(m => s.styleId
+        ? 0.01 + Math.pow(sp.modes[m.id] == null ? 0.5 : sp.modes[m.id], 2)
+        : 0.15 + (m.energetic ? ar : 1 - ar));
       let r = Math.random() * weights.reduce((a, b) => a + b, 0);
       let pick = enabled[0];
       for (let i = 0; i < enabled.length; i++) { r -= weights[i]; if (r <= 0) { pick = enabled[i]; break; } }
