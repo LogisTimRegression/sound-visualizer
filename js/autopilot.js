@@ -31,14 +31,15 @@ window.SV = window.SV || {};
         const minBars = Math.max(s.autopilotBars, (s.styleP && s.styleP.minBars) || 0);
         if (onDownbeat && bars >= minBars) change = true;
         // Drop: kurzfristige Energie springt deutlich ueber den Schnitt
-        if (onDownbeat && bars >= 4 && this.short > this.long * 1.5 && this.long > 0.08) change = true;
+        if (onDownbeat && bars >= 4 && this.short > this.long * 1.5 && this.long > 0.08) { change = true; this.dropped = true; }
       }
       // ohne Beats (Stille, Sprache): Zeitfallback
-      const fallbackMs = s.autopilotBars * 4 * 500;
-      if (!change && now - this.since > fallbackMs * 1.5) change = true;
+      const spT = s.styleP && s.styleP.timeSwitchSec;
+      const fallbackMs = spT ? spT * 1000 : s.autopilotBars * 4 * 500 * 1.5;
+      if (!change && now - this.since > fallbackMs) change = true;
       if (!change) return null;
 
-      const enabled = SV.MODES.filter(m => SV.flags.modes[m.id] && s.rotation[m.id] !== false && m.id !== s.mode);
+      const enabled = SV.MODES.filter(m => SV.modeAllowed(m, s) && s.rotation[m.id] !== false && m.id !== s.mode);
       if (!enabled.length) return null;
       const ar = f.arousal == null ? 0.5 : f.arousal;
       const sp = s.styleP || SV.theme.styleNeutral;
@@ -77,6 +78,10 @@ window.SV = window.SV || {};
     on(fn) { this.handlers.push(fn); }
     _emit(m) { for (const h of this.handlers) h(m); }
   }
+
+  /* Modus erlaubt? Feature-Flag und Charakter-Schalter (organisch / gemischt / geometrisch) */
+  SV.modeAllowed = (m, s) => !!SV.flags.modes[m.id] &&
+    (s.character === 'mixed' || (s.character === 'geometric' ? m.kind === 'geo' : m.kind === 'org'));
 
   SV.Autopilot = Autopilot;
   SV.Bus = Bus;

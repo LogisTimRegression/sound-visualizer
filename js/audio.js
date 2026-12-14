@@ -345,6 +345,12 @@ window.SV = window.SV || {};
       const den = a - 2 * b + c;
       const off = den !== 0 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0;
       const bpm = 60 * ENV_RATE / (best + off);
+      // Hinweis auf doppeltes Tempo: Korrelation beim halben Abstand relativ zum gewaehlten
+      const half = Math.round((best + off) / 2);
+      if (half >= 26) {
+        const ev = clamp(ac(half) / Math.max(1e-9, b), 0, 1.5);
+        f.doubleEvidence = (f.doubleEvidence || 0) + (ev - (f.doubleEvidence || 0)) * 0.2;
+      } else f.doubleEvidence = 0;
       const conf = clamp(b / r0, 0, 1);
       f.bpmConf += (conf - f.bpmConf) * 0.3;
       if (conf < 0.12) return;
@@ -354,12 +360,14 @@ window.SV = window.SV || {};
       if (near(bpm, cur)) {
         f.bpm = cur + (bpm - cur) * 0.25;
         this.candCount = 0;
-      } else if (near(bpm, cur * 2) || near(bpm, cur / 2)) {
-        // Oktavfehler: aktuelles Tempo behalten
-        this.candCount = 0;
       } else if (this.cand && near(bpm, this.cand)) {
+        // neues Tempo erst nach Bestaetigung; Oktavspruenge (doppelt/halb) brauchen laenger
         this.candCount++;
-        if (this.candCount >= 6) { f.bpm = bpm; this.candCount = 0; }
+        const octave = near(bpm, cur * 2) || near(bpm, cur / 2);
+        // Oktavsprung nur, wenn er naeher an der bevorzugten Mitte des Stils liegt
+        const c = this.tempoRange.center;
+        if (octave && Math.abs(Math.log2(cur / c)) <= Math.abs(Math.log2(bpm / c))) this.candCount = 0;
+        else if (this.candCount >= (octave ? 12 : 6)) { f.bpm = bpm; this.candCount = 0; }
       } else {
         this.cand = bpm;
         this.candCount = 1;

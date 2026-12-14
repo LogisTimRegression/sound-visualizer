@@ -4,25 +4,31 @@ window.SV = window.SV || {};
 (function () {
   class StyleDetector {
     constructor() { this.reset(); }
-    reset() { this.cur = null; this.cand = null; this.candSince = 0; }
+    reset() { this.cur = null; this.cand = null; this.candSince = 0; this.loudSince = null; }
 
     /* Grobe Regeln. Bewusst einfach und nachvollziehbar, Feinheiten ueber theme.js-Bereiche. */
     guess(f) {
       const conf = f.bpmConf, bpm = f.bpm, rate = f.onsetRate || 0;
       // Ambient: kein stabiler Puls und wenig Energie, oder kaum perkussive Spitzen
-      if ((conf < 0.3 && f.arousal < 0.6) || f.punch < 0.4 || (conf < 0.18 && rate < 1.5)) return 'ambient';
-      if (bpm >= 150 || (bpm < 100 && rate > 5)) return 'fast';
+      if (f.punch < 0.45 || (conf < 0.3 && f.arousal < 0.6 && f.punch < 0.6) || (conf < 0.18 && rate < 1.5)) return 'ambient';
+      // schnell: hohes Tempo, oder halbes Tempo erkannt, aber starker Puls beim doppelten (DnB)
+      if (bpm >= 150 || (bpm < 105 && (f.doubleEvidence || 0) > 0.6) || (bpm < 100 && rate > 5)) return 'fast';
       if (bpm >= 128) return 'techno';
       return 'house';
     }
 
     update(f, now) {
-      if (!f.active || f.silent) return this.cur;
-      const g = this.guess(f);
+      if (!f.active) return this.cur;
+      // leise oder still: Hintergrund / Beisammensein
+      const quiet = f.silent || f.inputDb < -45;
+      if (!quiet) this.loudSince = now;
+      if (this.loudSince == null) this.loudSince = now;
+      const g = now - this.loudSince > 8000 ? 'lounge' : quiet ? this.cur : this.guess(f);
+      if (!g) return this.cur;
       if (g === this.cur) { this.cand = null; return this.cur; }
       if (g !== this.cand) { this.cand = g; this.candSince = now; }
       // erste Erkennung nach 3 s, Wechsel erst wenn der neue Stil 6 s stabil ist
-      const hold = this.cur ? 6000 : 3000;
+      const hold = this.cur ? 6000 : 5000;
       if (now - this.candSince >= hold) { this.cur = g; this.cand = null; }
       return this.cur;
     }

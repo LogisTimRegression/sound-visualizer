@@ -96,6 +96,7 @@
     <!-- Modi -->
     <section class="card" id="secModes">
       <h2>Modus</h2>
+      <div class="segs" id="chars"></div>
       <div class="modes" id="modes"></div>
       <div class="row">
         <button id="btnAuto" class="btn toggle">Autopilot</button>
@@ -123,6 +124,10 @@
         <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
       <label class="slider">Bewegungstempo <output id="oSpeed"></output>
         <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
+      <label class="slider">Bewegung (Wiegen, Pumpen, Explosionen) <output id="oMotion"></output>
+        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
+      <label class="slider">Psychedelik <output id="oTrip"></output>
+        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
       <label class="slider">Beat-Blitze <output id="oFlash"></output>
         <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
       <div class="row big">
@@ -133,7 +138,7 @@
     </section>
   </div>
 
-  <footer class="muted small" id="keys">Tasten: 1–6 Modus · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
+  <footer class="muted small" id="keys">Tasten: 1–0 Modus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
 <script src="js/flags.js"></script>

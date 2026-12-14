@@ -4,9 +4,10 @@ window.SV = window.SV || {};
 
 SV.flags = {
   // Welche Modi es gibt. false = Modus verschwindet aus Dashboard und Autopilot.
-  modes: { pulse: true, fields: true, shapes: true, waves: true, beams: true, foil: true },
+  modes: { river: true, nebula: true, rays: true, aurora: true, waves: true, fields: true, foil: true, pulse: true, shapes: true, beams: true },
   autopilot: true,          // Autopilot-Funktion verfuegbar
   autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
+  feedback: true,          // Nachleuchten/Spuren-Ebene (kostet etwas GPU)
   preview: true,            // Live-Vorschau im Steuerpult
   tapTempo: true,           // Tap-Taste und BPM-Lock
   keyboardShortcuts: true,  // Tastenkuerzel im Steuerpult

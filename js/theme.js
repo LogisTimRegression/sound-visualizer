@@ -40,7 +40,10 @@ SV.theme = {
     blackoutFadeSec: 0.3,
     previewPixelRatio: 0.75, // Aufloesung der Vorschau (spart GPU)
     outputPixelRatio: 1.0,   // Aufloesung der Ausgabe relativ zum Bildschirm
-    strobeColor: '#ffffff'
+    strobeColor: '#ffffff',
+    burstMinGapSec: 1.2,     // Explosionen hoechstens alle 1,2 s
+    contrastBars: 8,         // Kontrast-Moment nach einem Drop (Takte)
+    transitions: ['blend', 'dissolve', 'radial', 'zoom']  // Uebergangsarten: Blende, Aufloesen, Kreis, Sog
   },
 
   // Stilrichtungen. palette: eigene Farbwelt bei "Farbe nach Stimmung" (dunkel..hell nach Klangfarbe).
@@ -49,46 +52,69 @@ SV.theme = {
   // speed/flash: Faktoren auf die Regler, flashEvery: Blitz nur jeden n-ten Beat, pulseDecaySec: Abklingen des Beat-Impulses
   // energy: Stimmungs-Energie fuer die Farbwahl (null = nur gemessen), modeFadeSec: Ueberblendung
   // minBars: Autopilot wechselt fruehestens nach so vielen Takten, modes: Gewichte im Autopilot
+  // sway/kick/burst/trip: Bewegungscharakter (Wiegen, Pumpen, Explosionen, Psychedelik), 0..1
+  // dim: Helligkeitsfaktor, timeSwitchSec: Autopilot-Wechsel ohne Beats
+  // transitions/transitionBeats: Uebergangsarten und Dauer in Beats (0 = modeFadeSec in Sekunden)
+  // feedback/fbZoom/fbRot: Nachleuchten (0..0.97), Sog nach aussen pro Frame, Drehung pro Frame
   styles: {
+    lounge: {
+      name: 'Gemütlich', bpm: { min: 60, max: 130, center: 90 },
+      palette: { dark: ['#140600', '#7a2408', '#ff9f43'], bright: ['#120b04', '#b5541c', '#ffe0a3'] },
+      speed: 0.3, flash: 0, pulseDecaySec: 1.2, energy: 0.1, modeFadeSec: 10.0, minBars: 32,
+      sway: 1.0, kick: 0, burst: 0, trip: 0, dim: 0.8, timeSwitchSec: 120,
+      transitions: ['blend', 'dissolve'], transitionBeats: 0, feedback: 0.8, fbZoom: 1.002, fbRot: 0.0005,
+      modes: { river: 0.7, nebula: 1, rays: 0.4, aurora: 0.9, waves: 0.6, fields: 1, foil: 0.3, pulse: 0, shapes: 0, beams: 0 }
+    },
     ambient: {
       name: 'Ambient', bpm: { min: 60, max: 120, center: 85 },
       palette: { dark: ['#050a24', '#1d3a6e', '#5fa8d3'], bright: ['#062a2a', '#3aa89a', '#cfe8dc'] },
-      speed: 0.45, flash: 0, pulseDecaySec: 0.8, energy: 0.1, modeFadeSec: 4.0, minBars: 32,
-      modes: { pulse: 0, fields: 1, shapes: 0.15, waves: 1, beams: 0.2, foil: 0.9 }
+      speed: 0.45, flash: 0, pulseDecaySec: 0.8, energy: 0.1, modeFadeSec: 8.0, minBars: 32,
+      sway: 0.8, kick: 0.15, burst: 0, trip: 0.35, timeSwitchSec: 60,
+      transitions: ['dissolve', 'blend'], transitionBeats: 0, feedback: 0.88, fbZoom: 1.003, fbRot: 0.0008,
+      modes: { river: 1, nebula: 1, rays: 0.7, aurora: 1, waves: 1, fields: 0.9, foil: 0.8, pulse: 0, shapes: 0.1, beams: 0.1 }
     },
     house: {
       name: 'House', bpm: { min: 110, max: 130, center: 124 },
       palette: { dark: ['#2a0a3a', '#c2185b', '#ff9e40'], bright: ['#3a0f4a', '#ff5e62', '#ffd166'] },
       speed: 0.9, flash: 0.7, pulseDecaySec: 0.25, energy: 0.6, modeFadeSec: 1.5, minBars: 8,
-      modes: { pulse: 1, fields: 0.7, shapes: 0.6, waves: 0.5, beams: 0.8, foil: 0.4 }
+      sway: 0.3, kick: 0.6, burst: 0.25, trip: 0.4,
+      transitions: ['dissolve', 'radial', 'blend'], transitionBeats: 16, feedback: 0.65, fbZoom: 1.006, fbRot: 0.001,
+      modes: { river: 0.8, nebula: 0.6, rays: 0.9, aurora: 0.6, waves: 0.6, fields: 0.7, foil: 0.4, pulse: 1, shapes: 0.6, beams: 0.8 }
     },
     techno: {
       name: 'Techno', bpm: { min: 125, max: 150, center: 134 },
       palette: { dark: ['#000000', '#d00020', '#ffffff'], bright: ['#02040c', '#0057ff', '#e8f4ff'] },
       speed: 1.2, flash: 0.9, pulseDecaySec: 0.16, energy: 0.8, modeFadeSec: 0.8, minBars: 8,
-      modes: { pulse: 1, fields: 0.2, shapes: 1, waves: 0.3, beams: 1, foil: 0.2 }
+      sway: 0.1, kick: 1.0, burst: 0.6, trip: 0.6,
+      transitions: ['zoom', 'radial', 'dissolve'], transitionBeats: 16, feedback: 0.72, fbZoom: 1.012, fbRot: 0.002,
+      modes: { river: 0.6, nebula: 0.5, rays: 1, aurora: 0.3, waves: 0.4, fields: 0.2, foil: 0.2, pulse: 1, shapes: 1, beams: 1 }
     },
     fast: {
       name: 'Schnell', bpm: { min: 150, max: 190, center: 172 },
       palette: { dark: ['#0a0018', '#7d00ff', '#39ff14'], bright: ['#140028', '#ff00c8', '#00ffd5'] },
       speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.10, energy: 1.0, modeFadeSec: 0.4, minBars: 8,
-      modes: { pulse: 1, fields: 0.1, shapes: 1, waves: 0.2, beams: 1, foil: 0.1 }
+      sway: 0.1, kick: 0.8, burst: 1.0, trip: 0.7,
+      transitions: ['zoom', 'radial'], transitionBeats: 32, feedback: 0.6, fbZoom: 1.018, fbRot: 0.003,
+      modes: { river: 0.7, nebula: 0.4, rays: 0.9, aurora: 0.3, waves: 0.3, fields: 0.1, foil: 0.1, pulse: 1, shapes: 1, beams: 1 }
     }
   },
   // Neutrale Werte, solange Auto noch keinen Stil erkannt hat
   styleNeutral: {
-    name: 'Neutral', bpm: { min: 70, max: 187, center: 120 },
+    name: 'Neutral', bpm: { min: 70, max: 190, center: 128 },
     speed: 1, flash: 0.8, pulseDecaySec: 0.22, energy: null, modeFadeSec: 1.2, minBars: 8,
-    modes: { pulse: 1, fields: 1, shapes: 1, waves: 1, beams: 1, foil: 1 }
+    sway: 0.3, kick: 0.5, burst: 0.2, trip: 0.3,
+    transitions: ['blend', 'dissolve', 'radial', 'zoom'], transitionBeats: 8, feedback: 0.7, fbZoom: 1.005, fbRot: 0.001,
+    modes: { river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1 }
   },
 
   // Startwerte des Steuerpults (werden danach im Browser gespeichert)
   defaults: {
     style: 'auto',     // auto | ambient | house | techno | fast
-    mode: 'pulse',
+    mode: 'river',
     autopilot: true,
     autopilotBars: 16,
-    rotation: { pulse: true, fields: true, shapes: true, waves: true, beams: true, foil: true },
+    character: 'organic', // organic | mixed | geometric
+    rotation: {},     // Modus-ID: false = nicht in der Autopilot-Rotation
     autoPalette: true,
     palette: 'Nacht',
     hue: 0,            // Farbton-Verschiebung in Grad
@@ -96,6 +122,8 @@ SV.theme = {
     intensity: 0.85,
     speed: 1.0,
     flashAmount: 0.6,  // Staerke der Beat-Blitze (0 = aus)
+    trip: 0,           // Psychedelik-Regler, wird zum Stilwert addiert
+    motion: 1.0,       // Bewegungs-Regler: skaliert Wiegen, Pumpen, Explosionen
     gain: 1.0,
     sensitivity: 1.0
   }

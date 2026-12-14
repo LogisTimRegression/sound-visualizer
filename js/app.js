@@ -28,7 +28,9 @@
       Object.assign(d, saved);
       d.rotation = Object.assign({}, T.defaults.rotation, saved.rotation || {});
     } catch (e) { /* Standardwerte */ }
-    if (!F.modes[d.mode]) d.mode = SV.MODES.find(m => F.modes[m.id]).id;
+    if (!['organic', 'mixed', 'geometric'].includes(d.character)) d.character = 'organic';
+    const mm = SV.MODES.find(m => m.id === d.mode);
+    if (!mm || !SV.modeAllowed(mm, d)) d.mode = (SV.MODES.find(m => SV.modeAllowed(m, d)) || SV.MODES[0]).id;
     if (!F.autopilot) d.autopilot = false;
     d.blackout = false;
     d.strobe = { active: false, cooldown: 0, left: 0 };
@@ -38,7 +40,7 @@
     return d;
   }
   function saveState(s) {
-    const { strobe, blackout, styleId, styleP, ...keep } = s;
+    const { strobe, blackout, styleId, styleP, accentHue, ...keep } = s;
     try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
   }
 
@@ -77,6 +79,7 @@
     bus.post({ t: 'hello' });
     const r = new SV.Renderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input });
     r.start();
+    SV.out = r;
     setInterval(() => {
       const waiting = performance.now() - lastMsg > 2000;
       hint.classList.toggle('hidden', !waiting);
@@ -206,6 +209,8 @@
     slider('inInt', 'oInt', 'intensity', pct);
     slider('inSpeed', 'oSpeed', 'speed', v => '×' + v.toFixed(2));
     slider('inFlash', 'oFlash', 'flashAmount', pct);
+    slider('inMotion', 'oMotion', 'motion', pct);
+    slider('inTrip', 'oTrip', 'trip', v => v === 0 ? 'nach Musik' : '+' + Math.round(v * 100) + ' %');
 
     /* --- Modi --- */
     const modeBox = $('modes');
@@ -227,6 +232,29 @@
       modeBox.appendChild(b);
       modeBtns[m.id] = b;
     }
+    /* Charakter: organisch / gemischt / geometrisch */
+    const CHARS = [['organic', 'Organisch'], ['mixed', 'Gemischt'], ['geometric', 'Geometrisch']];
+    const charBtns = {};
+    for (const [id, label] of CHARS) {
+      const b = document.createElement('button');
+      b.className = 'btn toggle';
+      b.textContent = label;
+      b.addEventListener('click', () => setCharacter(id));
+      $('chars').appendChild(b);
+      charBtns[id] = b;
+    }
+    function setCharacter(id) {
+      s.character = id;
+      const cur = SV.MODES.find(m => m.id === s.mode);
+      if (!SV.modeAllowed(cur, s)) {
+        if (s.autopilot) pilot.force = true;
+        const first = SV.MODES.find(m => SV.modeAllowed(m, s));
+        if (first) s.mode = first.id;
+      }
+      refresh();
+      changed();
+    }
+
     function setMode(id, manual) {
       if (!F.modes[id]) return;
       s.mode = id;
@@ -312,11 +340,15 @@
       window.addEventListener('keydown', e => {
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
         const m = SV.MODES.find(x => x.key === e.key);
-        if (m) { setMode(m.id, true); refresh(); changed(); return; }
+        if (m) {
+          if (!SV.modeAllowed(m, s)) s.character = 'mixed';
+          setMode(m.id, true); refresh(); changed(); return;
+        }
         const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
         else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
+        else if (k === 'c') setCharacter(CHARS[(CHARS.findIndex(c => c[0] === s.character) + 1) % 3][0]);
         else if (k === 's') setStyle(styleIds[(styleIds.indexOf(s.style) + 1) % styleIds.length]);
         else if (k === 't' && F.tapTempo) engine.tap();
         else if (k === 'l' && F.tapTempo) engine.setLock(!engine.f.bpmLocked);
@@ -335,7 +367,9 @@
     for (let i = 0; i < 16; i++) { const b = document.createElement('i'); $('meters').appendChild(b); meterBars.push(b); }
 
     function refresh() {
+      for (const [id, b] of Object.entries(charBtns)) b.classList.toggle('on', s.character === id);
       for (const [id, b] of Object.entries(modeBtns)) {
+        b.classList.toggle('hidden', !SV.modeAllowed(SV.MODES.find(m => m.id === id), s));
         b.classList.toggle('on', s.mode === id);
         b.querySelector('.rot').textContent = s.rotation[id] === false ? '' : '✓';
       }
@@ -354,6 +388,7 @@
     }
     refresh();
 
+    let contrastUntil = 0;
     let lastBeatUi = -1, lampOff = 0, lastTick = performance.now(), lastLocked = null;
     function tick() {
       const now = performance.now();
@@ -370,10 +405,16 @@
       }
       s.styleP = st.p;
       engine.setTempoRange(st.p.bpm);
-      if (s.autopilot && F.autopilot && engine.running) {
+      if (s.autopilot && F.autopilot) {
         const next = pilot.update(f, s, dt);
         if (next) { setMode(next, false); refresh(); }
+        // Drop: fuer ein paar Takte Kontrastfarben (Komplementaer), danach zurueck
+        if (pilot.dropped) {
+          pilot.dropped = false;
+          contrastUntil = now + T.render.contrastBars * 4 * 60000 / Math.max(60, f.bpm);
+        }
       }
+      s.accentHue = now < contrastUntil ? 180 : 0;
       if (bus) bus.post({ t: 'frame', f, s });
     }
     setInterval(tick, 16);

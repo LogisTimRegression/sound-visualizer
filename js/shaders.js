@@ -2,12 +2,17 @@
 window.SV = window.SV || {};
 
 SV.MODES = [
-  { id: 'pulse',  name: 'Beat-Puls',     key: '1', energetic: true,  hint: 'Ringe und Blitze auf den Beat' },
-  { id: 'fields', name: 'Farbflächen',   key: '2', energetic: false, hint: 'Weiche, fließende Farbfelder' },
-  { id: 'shapes', name: 'Formen',        key: '3', energetic: true,  hint: 'Rotierende Polygone, Bass pumpt' },
-  { id: 'waves',  name: 'Wellen',        key: '4', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
-  { id: 'beams',  name: 'Lichtstrahlen', key: '5', energetic: true,  hint: 'Strahlen je Frequenzband' },
-  { id: 'foil',   name: 'Folie',         key: '6', energetic: false, hint: 'Helle Farbflecken für Alufolie' }
+  // kind: 'org' = organisch, 'geo' = geometrisch (Schalter "Charakter" im Steuerpult)
+  { id: 'river',  name: 'Fluss',         key: '1', kind: 'org', energetic: false, hint: 'Fließende Lichtströme' },
+  { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
+  { id: 'rays',   name: 'Lichtschein',   key: '3', kind: 'org', energetic: true,  hint: 'Weiche Strahlen durch Dunst' },
+  { id: 'aurora', name: 'Polarlicht',    key: '4', kind: 'org', energetic: false, hint: 'Wehende Lichtvorhänge' },
+  { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
+  { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
+  { id: 'foil',   name: 'Folie',         key: '7', kind: 'org', energetic: false, hint: 'Helle Farbflecken für Alufolie' },
+  { id: 'pulse',  name: 'Beat-Puls',     key: '8', kind: 'geo', energetic: true,  hint: 'Ringe und Blitze auf den Beat' },
+  { id: 'shapes', name: 'Formen',        key: '9', kind: 'geo', energetic: true,  hint: 'Rotierende Polygone, Bass pumpt' },
+  { id: 'beams',  name: 'Laserstrahlen', key: '0', kind: 'geo', energetic: true,  hint: 'Strahlen je Frequenzband' }
 ];
 
 SV.SHADER_HEAD = `
@@ -16,6 +21,9 @@ uniform float uTime, uBass, uLowMid, uMid, uHigh, uLevel, uPulse, uFlash, uPhase
 uniform float uIntensity, uStrobe, uAlpha, uArousal, uBright, uMaxLum;
 uniform vec3 uC0, uC1, uC2, uStrobeCol;
 uniform float uSpec[16];
+uniform float uSway, uKick, uBurst, uTrip, uBurstSeed;
+uniform float uRole, uProg, uTrans, uTSeed;
+uniform vec2 uBurstPos;
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -29,6 +37,11 @@ float fbm(vec2 p){
   for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
   return s;
 }
+vec3 hueRot(vec3 c, float a){
+  const vec3 k = vec3(0.57735);
+  float ca = cos(a);
+  return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
+}
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 vec3 pal(float t){
   t = fract(t) * 3.0;
@@ -40,17 +53,194 @@ vec3 pal(float t){
 
 SV.SHADER_TAIL = `
 void main(){
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  vec2 p0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  vec2 p = p0;
+  // Uebergang "Sog": altes Bild dreht und zieht weg, neues waechst aus der Mitte
+  if (uTrans > 2.5) {
+    if (uRole < 0.5) p = rot(uProg * 1.2) * p * (1.0 + uProg * 1.5);
+    else p *= 0.35 + 0.65 * uProg;
+  }
+  // Wiegen: langsames Schaukeln des ganzen Bildes (Ambient, Gemuetlich)
+  p += uSway * 0.07 * vec2(sin(p.y * 1.8 + uTime * 0.55), cos(p.x * 1.5 + uTime * 0.45));
+  // Kick: Bild pumpt mit Beat und Bass
+  p *= 1.0 - uKick * uPulse * (0.04 + 0.08 * uBass);
+  // Psychedelik: Verzerrung, ab der Haelfte Kaleidoskop
+  if (uTrip > 0.01) {
+    p += uTrip * 0.16 * vec2(sin(p.y * 4.0 + uTime * 1.3), sin(p.x * 4.0 - uTime * 1.1));
+    float seg = 6.2831853 / 6.0;
+    float a = abs(mod(atan(p.y, p.x) + uTime * 0.05, seg) - seg * 0.5);
+    vec2 pk = vec2(cos(a), sin(a)) * length(p);
+    p = mix(p, pk, smoothstep(0.45, 0.9, uTrip));
+  }
+  vec2 uv = p * uRes.y / uRes + 0.5;
   vec3 col = max(scene(uv, p), vec3(0.0));
-  col *= uIntensity;
+  if (uTrip > 0.01) {
+    col = mix(col, hueRot(col, uTime * 0.6 + length(p0) * 4.0 * uTrip), uTrip * 0.85);
+    col *= 1.0 + uTrip * 0.35 * sin(length(p0) * 18.0 - uTime * 3.0);
+  }
+  // Explosion: Schockwelle mit Funken
+  if (uBurst > 0.002) {
+    vec2 d = p0 - uBurstPos;
+    float r = length(d);
+    float e = 1.0 - uBurst;
+    float R = (1.0 - (1.0 - e) * (1.0 - e)) * 0.9;
+    float ring = exp(-pow((r - R) * 22.0, 2.0)) * uBurst * 0.8;
+    float ang = atan(d.y, d.x) + 3.1416;
+    float id = floor(ang * 5.0);
+    float h = hash(vec2(id, uBurstSeed));
+    float aw = abs(fract(ang * 5.0) - 0.5);
+    float rr = R * (0.85 + 0.5 * h);
+    float spark = step(0.55, h) * smoothstep(0.18, 0.0, aw) * exp(-pow((r - rr) * 40.0, 2.0)) * uBurst;
+    col += mix(uC2, vec3(1.0), 0.3) * ring + mix(uC1, vec3(1.0), 0.5) * spark * 1.6;
+    col += uC2 * exp(-r * 10.0) * uBurst * uBurst * 0.6;
+  }
+  // Maske des eingehenden Bildes
+  float m = 1.0;
+  if (uRole > 0.5) {
+    float q = uProg;
+    if (uTrans < 0.5) {
+      m = smoothstep(0.0, 1.0, q);
+    } else if (uTrans < 1.5) {
+      // Aufloesen entlang organischer Rauschkanten
+      float n = fbm(p0 * 1.6 + uTSeed);
+      float th = q * 1.4 - 0.2;
+      m = smoothstep(n - 0.1, n + 0.1, th);
+      col += uC2 * exp(-pow((th - n) * 18.0, 2.0)) * (1.0 - q) * 0.9;
+    } else if (uTrans < 2.5) {
+      // Kreis oeffnet sich mit leuchtendem Rand
+      float R = q * 1.25;
+      float r = length(p0) + 0.06 * (vnoise(p0 * 5.0 + uTSeed) - 0.5);
+      m = smoothstep(R, R - 0.12, r);
+      col += uC2 * exp(-pow((r - R) * 16.0, 2.0)) * (1.0 - q) * 1.2;
+    } else {
+      m = smoothstep(0.05, 0.85, q);
+    }
+  }
+  gl_FragColor = vec4(col, m);
+}
+`;
+
+/* Feedback-Pass: Szene + verschobene, verblassende Vergangenheit (Spuren, Sog, Farbdrift) */
+SV.FEEDBACK_SHADER = `
+uniform sampler2D uScene, uHist;
+uniform vec2 uRes;
+uniform float uFb, uZoom, uRot, uHue, uTime, uDrift;
+vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float asp = uRes.x / uRes.y;
+  vec2 c = uv - 0.5;
+  c.x *= asp;
+  float cs = cos(uRot), sn = sin(uRot);
+  c = mat2(cs, -sn, sn, cs) * c / uZoom;
+  c += uDrift * 0.0015 * vec2(sin(c.y * 5.0 + uTime * 0.7), cos(c.x * 5.0 - uTime * 0.6));
+  c.x /= asp;
+  vec3 h = texture2D(uHist, c + 0.5).rgb;
+  if (uHue > 0.0001) h = hueRot(h, uHue);
+  h = max(h * uFb - 1.5 / 255.0, 0.0);
+  vec3 sc = texture2D(uScene, uv).rgb;
+  gl_FragColor = vec4(max(sc, h), 1.0);
+}
+`;
+
+/* Ausgabe-Pass: Helligkeit, Blackout, Strobe, Helligkeitsdeckel */
+SV.PRESENT_SHADER = `
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uIntensity, uStrobe, uMaxLum;
+uniform vec3 uStrobeCol;
+void main(){
+  vec3 col = texture2D(uTex, gl_FragCoord.xy / uRes).rgb * uIntensity;
   col = mix(col, uStrobeCol * uIntensity, uStrobe);
-  col = min(col, vec3(uMaxLum));
-  gl_FragColor = vec4(col, uAlpha);
+  gl_FragColor = vec4(min(col, vec3(uMaxLum)), 1.0);
 }
 `;
 
 SV.SHADERS = {
+  river: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.25;
+  vec3 col = uC0 * 0.18;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 q = p * (1.0 + fi * 0.35) + vec2(-t * (0.6 + fi * 0.25), fi * 3.7);
+    vec2 wq = q * 0.9 + vec2(0.0, t * 0.15);
+    float warp = vnoise(wq) * 0.7 + vnoise(wq * 2.1 + 5.0) * 0.3 - 0.5;
+    float v = p.y * (2.2 + fi) + warp * (2.2 + 1.8 * uMid) + 0.25 * sin(p.x * 1.7 + t + fi);
+    float line = 1.0 - abs(fract(v) - 0.5) * 2.0;
+    float glow = pow(line, 10.0 + fi * 6.0) * (0.5 + 0.9 * uLevel + 0.6 * uPulse);
+    float soft = pow(line, 2.0) * 0.12;
+    float shimmer = 0.6 + 0.4 * fbm(q * 3.0 + t);
+    col += pal(fi * 0.3 + v * 0.05 + uTime * 0.01) * (glow * shimmer + soft);
+  }
+  col += uC2 * uBass * 0.12 * (1.0 - abs(p.y));
+  col += uC1 * uFlash * 0.25;
+  return col;
+}`,
+
+  nebula: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.05;
+  vec2 q = rot(t * 0.4) * p * (1.0 - 0.06 * uBass);
+  float w = fbm(q * 1.8 + t);
+  float n1 = fbm(q * 1.4 + w * 1.6 + vec2(t * 0.7, -t * 0.4));
+  float n2 = fbm(q * 2.6 - w * 1.2 + vec2(7.3, 2.1) - t * 0.5);
+  float dust = smoothstep(0.35, 0.75, fbm(q * 4.0 + 3.0 + t));
+  vec3 col = pal(n1 * 0.9 + 0.05) * pow(n1, 2.2) * 2.2;
+  col += pal(n2 + 0.45) * pow(n2, 3.0) * 1.6;
+  col *= 0.55 + 0.6 * dust;
+  col *= 0.6 + 0.6 * uLevel;
+  // Sterne, funkeln mit den Hoehen
+  vec2 g = gl_FragCoord.xy / 3.0;
+  vec2 cell = floor(g);
+  float h = hash(cell);
+  float star = step(0.992, h) * smoothstep(0.5, 0.0, length(fract(g) - 0.5));
+  star *= 0.5 + 0.5 * sin(uTime * 3.0 + h * 60.0) * (0.4 + uHigh);
+  col += vec3(star) * (0.6 + uHigh);
+  // Kern, atmet mit dem Bass
+  col += mix(uC1, uC2, 0.6) * exp(-length(p) * (3.5 - uBass * 1.5)) * (0.25 + 0.9 * uBass + 0.4 * uPulse);
+  return col;
+}`,
+
+  rays: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.2;
+  vec2 src = vec2(0.35 * sin(t * 0.37), 0.75 + 0.05 * sin(t * 0.5));
+  vec2 d = p - src;
+  float a = atan(d.x, -d.y);
+  float r = length(d);
+  float r1 = fbm(vec2(a * 5.0, t * 0.6));
+  float r2 = fbm(vec2(a * 11.0 + 4.0, -t * 0.9));
+  float rays = pow(r1, 2.5) * 1.6 + pow(r2, 3.0) * (0.8 + 1.2 * uHigh);
+  float fall = exp(-r * 0.9) * smoothstep(0.0, 0.15, r);
+  float haze = fbm(p * 1.6 + vec2(t * 0.3, -t * 0.2));
+  vec3 col = uC0 * 0.3 * haze;
+  col += mix(uC1, uC2, clamp(rays * 0.6, 0.0, 1.0)) * rays * fall * (0.5 + 0.8 * uLevel + 0.5 * uPulse) * (0.6 + 0.8 * haze);
+  col += uC2 * exp(-r * 5.0) * (0.4 + uBass);
+  col += uC1 * uFlash * 0.2;
+  return col;
+}`,
+
+  aurora: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.18;
+  vec3 col = uC0 * 0.12 * (1.0 - uv.y);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float base = -0.3 + fi * 0.14 + 0.5 * (vnoise(vec2(p.x * 0.9 + fi * 3.1, t * (0.6 + fi * 0.2))) - 0.5)
+               + 0.08 * sin(p.x * 2.5 + uTime * 0.4 + fi * 2.0);
+    float dy = p.y - base;
+    float curtain = smoothstep(-0.02, 0.03, dy) * exp(-max(dy, 0.0) * (3.5 - 1.5 * uMid));
+    float streak = pow(fbm(vec2(p.x * 12.0 + fi * 7.0 + 2.0 * vnoise(vec2(p.x * 2.0, t)), t * 1.5)), 1.5) * 1.8;
+    col += pal(fi * 0.22 + p.x * 0.1 + uTime * 0.01) * curtain * streak * (0.4 + 0.7 * uLevel + 0.5 * uPulse) * 0.7;
+  }
+  // Sterne im Himmel
+  vec2 g = gl_FragCoord.xy / 3.0;
+  float h = hash(floor(g));
+  col += vec3(step(0.995, h) * smoothstep(0.5, 0.0, length(fract(g) - 0.5))) * 0.6 * smoothstep(0.0, 0.4, p.y);
+  return col;
+}`,
+
   pulse: `
 vec3 scene(vec2 uv, vec2 p){
   float r = length(p);

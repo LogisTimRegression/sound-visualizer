@@ -20,12 +20,24 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 1. *Stage Manager mit erweitertem Bildschirm* (iPadOS 16.2+): Steuerpult öffnen, „Ausgabefenster öffnen“, den neuen Tab als eigenes Fenster auf den Beamer-Bildschirm ziehen. ⚠️ Noch nicht auf echter Hardware getestet.
 2. *Gespiegelt* (sicher): `?view=solo` öffnen. Tipp aufs Bild blendet die Steuerung ein, das Publikum sieht sie dann auch. Als Web-App zum Home-Bildschirm hinzufügen, dann ohne Safari-Leiste.
 
+## Modi und Charakter
+
+Organisch: Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
+
+Über allen Modi liegen gemeinsame Ebenen:
+- **Bewegung** (Regler): Wiegen bei Ambient, Pumpen auf Kick/Bass, kleine Explosionen bei harter Musik.
+- **Psychedelik** (Regler, addiert zum Stilwert): Verzerrung, Farbwirbel, ab der Hälfte Kaleidoskop. Wächst automatisch mit der Energie der Musik.
+- **Nachleuchten/Feedback**: Spuren, Sog nach außen, Farbdrift. Strobe läuft nie in die Spuren.
+- **Übergänge** wie beim DJ: Blende, Auflösen, Kreis, Sog. Dauer in Beats (z. B. 16 bei Techno), sonst in Sekunden. Der Autopilot wechselt auf Taktgrenzen.
+- **Kontrast**: Nach einem Drop für 8 Takte Komplementärfarben.
+
 ## Stile
 
-Im Steuerpult unter „Stil“: **Auto**, Ambient, House, Techno, Schnell (DnB, Hardstyle).
+Im Steuerpult unter „Stil“: **Auto**, Gemütlich (keine Musik / Hintergrund), Ambient, House, Techno, Schnell (DnB, Hardstyle).
 
-- **Auto** erkennt den Stil aus Tempo, Puls-Sicherheit, Energie und Perkussivität (stabil nach ca. 3 s, Wechsel erst nach 6 s).
-- Ein **fester Stil** grenzt die Tempo-Erkennung ein (z. B. Schnell: 150–190 BPM, verhindert halbe Tempi bei DnB) und setzt Farbwelt, Bewegungstempo, Blitze, Abklingzeit, Überblendung und welche Modi der Autopilot bevorzugt.
+- **Auto** erkennt den Stil aus Tempo, Puls-Sicherheit, Energie und Perkussivität (stabil nach ca. 5 s, Wechsel erst nach 6 s). Länger als 8 s leise oder still: Gemütlich.
+- Ein **fester Stil** grenzt die Tempo-Erkennung ein (z. B. Schnell: 150–190 BPM, verhindert halbe Tempi bei DnB) und setzt Farbwelt, Bewegungstempo, Blitze, Wiegen/Pumpen/Explosionen, Psychedelik-Anteil, Nachleuchten, Übergangsart und -dauer und welche Modi der Autopilot bevorzugt.
 - Werte je Stil in `js/theme.js` unter `styles`, Erkennungsregeln in `js/style.js`.
 
 ## Audioquellen
