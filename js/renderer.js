@@ -100,6 +100,13 @@ window.SV = window.SV || {};
       this.burstSeed = 0;
       this.lastBurst = 0;
       this.trip = 0;
+      this.scale = SV.theme.render.startScale || 0.75;
+      this.ftAvg = 1 / 60;
+      this.adaptT = 0;
+      this.goodFor = 0;
+      this.lastDraw = 0;
+      this.maxFps = 0;
+      this.sm = null;
       this.last = performance.now();
       this.fps = 60;
       this.running = false;
@@ -138,7 +145,11 @@ window.SV = window.SV || {};
       this.running = true;
       const loop = now => {
         if (!this.running) return;
-        this.frame(now);
+        // gedrosselt (z. B. Vorschau, waehrend das Ausgabefenster laeuft)
+        if (!this.maxFps || now - this.lastDraw >= 1000 / this.maxFps - 2) {
+          this.lastDraw = now;
+          this.frame(now);
+        }
         requestAnimationFrame(loop);
       };
       requestAnimationFrame(loop);
@@ -177,7 +188,7 @@ window.SV = window.SV || {};
       const s = inp.s;
       // ohne Musik (kein Audio oder Stille): sanftes Atmen statt Stillstand
       const idle = !inp.f.active || inp.f.silent;
-      const f = idle ? Object.assign({}, inp.f, {
+      let f = idle ? Object.assign({}, inp.f, {
         level: 0.45 + 0.15 * Math.sin(now * 0.0004), bass: 0.2 + 0.1 * Math.sin(now * 0.00027 + 1),
         mid: 0.3 + 0.1 * Math.sin(now * 0.00031 + 2), high: 0.2
       }) : inp.f;
@@ -200,7 +211,7 @@ window.SV = window.SV || {};
         if (!strobe.active && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
         // kleine Explosion bei hartem Bass, je nach Stil haeufiger
         const motion = s.motion == null ? 1 : s.motion;
-        const chance = (sp.burst || 0) * motion * (0.3 + 0.7 * (f.level || 0));
+        const chance = (sp.burst || 0) * motion * (0.3 + 0.7 * (f.level || 0)) * (0.3 + 0.7 * (s.reactivity == null ? 0.3 : s.reactivity));
         if (chance > 0 && (f.bass || 0) > 0.5 && now - this.lastBurst > R.burstMinGapSec * 1000 && Math.random() < chance) {
           this.burst = 1;
           this.lastBurst = now;
@@ -213,6 +224,18 @@ window.SV = window.SV || {};
       const tripTarget = Math.min(1, (s.trip || 0) + (sp.trip || 0) * (0.3 + 0.7 * (f.arousal || 0)) * (f.active ? 1 : 0.3));
       this.trip += (tripTarget - this.trip) * (1 - Math.exp(-dt / 2));
       this.pulse *= Math.exp(-dt / (sp.pulseDecaySec || R.pulseDecaySec));
+
+      // Audio-Einfluss glaetten: "fliessend" (lange Zeitkonstante) bis "direkt"
+      const react = s.reactivity == null ? 0.3 : s.reactivity;
+      const tau = 0.7 + (0.04 - 0.7) * react;
+      const ks = 1 - Math.exp(-dt / tau);
+      if (!this.sm) this.sm = { bass: 0, lowMid: 0, mid: 0, high: 0, level: 0, slow: 0.3, spec: new Array(16).fill(0) };
+      const sm = this.sm;
+      for (const key of ['bass', 'lowMid', 'mid', 'high', 'level']) sm[key] += ((f[key] || 0) - sm[key]) * ks;
+      if (f.spec) for (let i = 0; i < 16; i++) sm.spec[i] += ((f.spec[i] || 0) - sm.spec[i]) * ks;
+      sm.slow += ((f.level || 0) - sm.slow) * (1 - Math.exp(-dt / 2.5));
+      this.react = react;
+      f = Object.assign({}, f, { bass: sm.bass, lowMid: sm.lowMid, mid: sm.mid, high: sm.high, level: sm.level, spec: sm.spec });
       this.flash *= Math.exp(-dt / R.flashDecaySec);
 
       // Strobe: Takt am Beat ausgerichtet, nie schneller als strobeMaxHz
@@ -242,7 +265,8 @@ window.SV = window.SV || {};
       this.pal = this.pal.map((c, i) => lerp3(c, target[i], k));
 
       // Musikalische Zeit: schneller bei mehr Energie
-      this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.5 + 0.9 * (f.level || 0));
+      // Bewegungstempo folgt nur dem langsam geglaetteten Pegel: kein Ruckeln bei jedem Schlag
+      this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.6 + 0.7 * this.sm.slow);
 
       // Moduswechsel als DJ-Uebergang: Typ je Stil, Dauer in Beats (bei sicherem Tempo) oder Sekunden
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
@@ -272,9 +296,16 @@ window.SV = window.SV || {};
 
       this._resize();
       const gl = this.gl;
-      const W = this.canvas.width, H = this.canvas.height;
+      const CW = this.canvas.width, CH = this.canvas.height;
+      this._adapt(dt);
+      // interne Aufloesung: weiche Bilder brauchen keine volle Pixelzahl, hochskaliert wird linear
+      const maxPx = SV.theme.render.maxRenderPixels || 1280 * 720;
+      let sc = this.scale * Math.min(1, Math.sqrt(maxPx / (CW * CH)));
+      const W = Math.max(16, Math.round(CW * sc)), H = Math.max(16, Math.round(CH * sc));
+      this.iw = W;
+      this.ih = H;
       this._targets(W, H);
-      const flashAmt = this.flash * (s.flashAmount || 0) * (sp.flash == null ? 1 : Math.min(1, sp.flash)) * L.flashMaxContrast;
+      const flashAmt = (0.3 + 0.7 * this.react) * this.flash * (s.flashAmount || 0) * (sp.flash == null ? 1 : Math.min(1, sp.flash)) * L.flashMaxContrast;
       const common = { f, s, flashAmt, sp, motion };
 
       // 1) Szene (mit Uebergang) in Textur
@@ -313,18 +344,32 @@ window.SV = window.SV || {};
 
       // 3) Ausgabe: Helligkeit, Blackout, Strobe (Strobe nie in die Spuren)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, W, H);
+      gl.viewport(0, 0, CW, CH);
       pr = this.presentProg;
       gl.useProgram(pr.p);
       this._quad(pr);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.tex);
       gl.uniform1i(pr.u.uTex, 0);
-      gl.uniform2f(pr.u.uRes, W, H);
+      gl.uniform2f(pr.u.uRes, CW, CH);
       gl.uniform1f(pr.u.uIntensity, (s.intensity == null ? 1 : s.intensity) * this.black * (sp.dim || 1));
       gl.uniform1f(pr.u.uStrobe, strobeVal);
       gl.uniform1f(pr.u.uMaxLum, L.maxBrightness);
       gl.uniform3fv(pr.u.uStrobeCol, this.strobeCol);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    /* Aufloesung so regeln, dass die Bildrate bei ~60 fps bleibt */
+    _adapt(dt) {
+      if (this.maxFps) return;
+      this.ftAvg += (dt - this.ftAvg) * 0.1;
+      this.adaptT += dt;
+      if (this.adaptT < 0.5) return;
+      this.adaptT = 0;
+      if (this.ftAvg > 1 / 50) { this.scale = Math.max(0.3, this.scale * 0.85); this.goodFor = 0; }
+      else if (this.ftAvg < 1 / 57) {
+        this.goodFor += 0.5;
+        if (this.goodFor >= 3) { this.scale = Math.min(1, this.scale * 1.07); this.goodFor = 0; }
+      }
     }
 
     _quad(pr) {
@@ -365,19 +410,19 @@ window.SV = window.SV || {};
       gl.useProgram(pr.p);
       this._quad(pr);
       const u = pr.u;
-      gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
+      gl.uniform2f(u.uRes, this.iw, this.ih);
       gl.uniform1f(u.uTime, this.t);
       gl.uniform1f(u.uBass, f.bass || 0);
       gl.uniform1f(u.uLowMid, f.lowMid || 0);
       gl.uniform1f(u.uMid, f.mid || 0);
       gl.uniform1f(u.uHigh, f.high || 0);
       gl.uniform1f(u.uLevel, f.level || 0);
-      gl.uniform1f(u.uPulse, this.pulse);
+      gl.uniform1f(u.uPulse, this.pulse * (0.25 + 0.75 * this.react));
       gl.uniform1f(u.uFlash, flashAmt);
       gl.uniform1f(u.uPhase, f.beatPhase || 0);
       gl.uniform1f(u.uBeat, f.beatCount || 0);
       gl.uniform1f(u.uSway, (sp.sway || 0) * motion);
-      gl.uniform1f(u.uKick, (sp.kick || 0) * motion);
+      gl.uniform1f(u.uKick, (sp.kick || 0) * motion * (0.3 + 0.7 * this.react));
       gl.uniform1f(u.uBurst, this.burst);
       gl.uniform1f(u.uTrip, this.trip);
       gl.uniform1f(u.uBurstSeed, this.burstSeed);

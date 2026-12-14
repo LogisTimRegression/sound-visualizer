@@ -22,10 +22,11 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 
 ## Modi und Charakter
 
-Organisch: Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Organisch: Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
 Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:
+- **Reaktion** (Regler, Standard fließend): wie stark und schnell das Bild der Musik folgt. Fließend glättet den Audio-Einfluss über ~0,5 s, das Bewegungstempo folgt nur dem langsamen Pegel.
 - **Bewegung** (Regler): Wiegen bei Ambient, Pumpen auf Kick/Bass, kleine Explosionen bei harter Musik.
 - **Psychedelik** (Regler, addiert zum Stilwert): Verzerrung, Farbwirbel, ab der Hälfte Kaleidoskop. Wächst automatisch mit der Energie der Musik.
 - **Nachleuchten/Feedback**: Spuren, Sog nach außen, Farbdrift. Strobe läuft nie in die Spuren.
@@ -54,6 +55,10 @@ Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet
 
 - **`js/theme.js`**: alle Design- und Startwerte (Paletten, Stimmungsfarben, Abklingzeiten, Überblendung, Startwerte der Regler).
 - **`js/flags.js`**: Feature-Schalter (Modi ein/aus, Autopilot, Vorschau, Offline-Cache …) und die **Sicherheitsgrenzen** für Blitze und Strobe.
+
+## Performance
+
+Die Szene wird intern mit höchstens 1280×720 gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
 
 ## Sicherheit
 

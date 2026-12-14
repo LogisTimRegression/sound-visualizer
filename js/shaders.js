@@ -7,6 +7,10 @@ SV.MODES = [
   { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
   { id: 'rays',   name: 'Lichtschein',   key: '3', kind: 'org', energetic: true,  hint: 'Weiche Strahlen durch Dunst' },
   { id: 'aurora', name: 'Polarlicht',    key: '4', kind: 'org', energetic: false, hint: 'Wehende Lichtvorhänge' },
+  { id: 'fog',    name: 'Partynebel',    key: 'r', kind: 'org', energetic: false, hint: 'Farbig beleuchteter, treibender Nebel' },
+  { id: 'oil',    name: 'Ölfilm',        key: 'z', kind: 'org', energetic: false, hint: 'Schillernder Film auf Wasser' },
+  { id: 'ink',    name: 'Tinte',         key: 'u', kind: 'org', energetic: false, hint: 'Tinte, die sich im Wasser ausbreitet' },
+  { id: 'lava',   name: 'Lavalampe',     key: 'i', kind: 'org', energetic: false, hint: 'Langsam steigende, verschmelzende Blasen' },
   { id: 'metamorph', name: 'Metamorphose', key: 'q', kind: 'org', energetic: false, hint: 'Farbschleier, wandelnde Lemniskate' },
   { id: 'space',  name: 'Raumflug',      key: 'w', kind: 'org', energetic: true,  hint: 'Flug durch einen Sternentunnel' },
   { id: 'biocyber', name: 'Bio-Cyber',   key: 'e', kind: 'org', energetic: true,  hint: 'Adern werden Leiterbahnen' },
@@ -37,7 +41,8 @@ float vnoise(vec2 p){
 }
 float fbm(vec2 p){
   float s = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  s *= 1.07;
   return s;
 }
 vec3 hueRot(vec3 c, float a){
@@ -160,6 +165,80 @@ void main(){
 `;
 
 SV.SHADERS = {
+  fog: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.05;
+  vec2 q = p * 1.2;
+  vec2 w1 = vec2(fbm(q + vec2(t, 0.0)), fbm(q + vec2(3.1, 1.7) - t));
+  vec2 w2 = vec2(fbm(q + 2.0 * w1 + vec2(1.7, 9.2) + t * 0.7), fbm(q + 2.0 * w1 + vec2(8.3, 2.8) - t * 0.5));
+  float d = fbm(q + 2.5 * w2);
+  float dens = smoothstep(0.2, 0.9, d);
+  // zwei farbige Lichtquellen, die durch den Nebel wandern
+  vec2 l1 = vec2(sin(uTime * 0.07) * 0.7, cos(uTime * 0.05) * 0.3);
+  vec2 l2 = vec2(cos(uTime * 0.06 + 2.0) * 0.7, sin(uTime * 0.08 + 1.0) * 0.35);
+  vec3 light = uC1 * exp(-length(p - l1) * 1.2) * 2.4 + uC2 * exp(-length(p - l2) * 1.2) * 2.2 + mix(uC1, uC2, 0.5) * 0.35;
+  vec3 col = uC0 * 0.15 + light * dens * (0.7 + 0.5 * uLevel);
+  col += mix(uC1, uC2, w2.x) * pow(d, 4.0) * (0.4 + 0.4 * uMid);
+  return col;
+}`,
+
+  oil: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.04;
+  vec2 q = p * 1.3;
+  vec2 w = vec2(fbm(q + t), fbm(q - t + 4.0));
+  float h = fbm(q * 1.5 + w * 1.8 + vec2(t * 0.5, -t * 0.3));
+  // Tropfen, deren Ringe sich ausbreiten
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 c = vec2(sin(uTime * 0.03 + fi * 2.1) * 0.6, cos(uTime * 0.025 + fi * 1.7) * 0.3);
+    float r = length(p - c);
+    h += 0.06 * sin(r * 16.0 - uTime * 0.5 - fi * 2.0) * exp(-r * 2.2);
+  }
+  vec3 irid = 0.5 + 0.5 * cos(6.2831 * (h * 2.4 + vec3(0.0, 0.33, 0.67)) + uTime * 0.03);
+  vec3 tint = mix(irid, pal(h * 1.5), 0.4);
+  float film = smoothstep(0.26, 0.52, h);
+  vec3 water = uC0 * 0.2 + uC1 * 0.06 * w.y;
+  return mix(water, tint * (0.65 + 0.45 * uLevel), film);
+}`,
+
+  ink: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.06;
+  vec2 q = p * 1.3 + vec2(0.0, -t * 1.2);
+  vec2 w = vec2(fbm(q + vec2(0.0, t)), fbm(q + vec2(5.2, 1.3) + t * 0.5));
+  vec2 w2 = vec2(fbm(q + 2.2 * w + vec2(1.3, 7.1)), fbm(q + 2.2 * w + vec2(6.4, 2.2)));
+  float n = fbm(q + 2.6 * w2);
+  float dens = smoothstep(0.42, 0.72, n);
+  float edge = exp(-pow((n - 0.5) * 14.0, 2.0));
+  vec3 ink = mix(uC1, uC2, smoothstep(0.3, 0.7, w2.x));
+  vec3 col = uC0 * 0.08;
+  col += ink * dens * (0.55 + 0.5 * uLevel);
+  col += mix(ink, vec3(1.0), 0.3) * edge * 0.35 * (0.5 + uMid);
+  return col;
+}`,
+
+  lava: `
+vec3 scene(vec2 uv, vec2 p){
+  float field = 0.0;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float sp = 0.05 + 0.03 * fract(fi * 0.37);
+    vec2 c = vec2(sin(fi * 2.3 + uTime * 0.04) * 0.7, sin(uTime * sp + fi * 1.9) * 0.45);
+    float rr = 0.09 + 0.05 * fract(fi * 0.71) + 0.02 * uBass;
+    float v = rr * rr / max(dot(p - c, p - c), 1e-4);
+    field += v;
+    acc += pal(fi / 7.0 + uTime * 0.005) * v;
+  }
+  vec3 bc = acc / max(field, 1e-4);
+  float blob = smoothstep(0.9, 1.15, field);
+  float glow = smoothstep(0.2, 0.9, field) * 0.3;
+  float rim = exp(-pow((field - 1.0) * 6.0, 2.0)) * 0.5;
+  vec3 col = uC0 * 0.12 + bc * (glow + blob * (0.75 + 0.4 * uLevel)) + mix(bc, vec3(1.0), 0.4) * rim;
+  return col;
+}`,
+
   metamorph: `
 vec2 curvePt(float t, float m){
   // Lemniskate -> Kreis -> Blatt (Rosenkurve), je nach Metamorphose-Phase m

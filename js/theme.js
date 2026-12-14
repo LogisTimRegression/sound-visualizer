@@ -40,6 +40,8 @@ SV.theme = {
     blackoutFadeSec: 0.3,
     previewPixelRatio: 0.75, // Aufloesung der Vorschau (spart GPU)
     outputPixelRatio: 1.0,   // Aufloesung der Ausgabe relativ zum Bildschirm
+    maxRenderPixels: 1280 * 720, // interne Renderaufloesung hoechstens so gross, dann linear hochskaliert
+    startScale: 0.75,        // Startwert der adaptiven Aufloesung (passt sich an, um 60 fps zu halten)
     strobeColor: '#ffffff',
     burstMinGapSec: 1.2,     // Explosionen hoechstens alle 1,2 s
     contrastBars: 8,         // Kontrast-Moment nach einem Drop (Takte)
@@ -63,7 +65,7 @@ SV.theme = {
       speed: 0.3, flash: 0, pulseDecaySec: 1.2, energy: 0.1, modeFadeSec: 10.0, minBars: 32,
       sway: 1.0, kick: 0, burst: 0, trip: 0, dim: 0.8, timeSwitchSec: 120,
       transitions: ['blend', 'dissolve'], transitionBeats: 0, feedback: 0.8, fbZoom: 1.002, fbRot: 0.0005,
-      modes: { metamorph: 1, space: 0.2, biocyber: 0.2, river: 0.7, nebula: 1, rays: 0.4, aurora: 0.9, waves: 0.6, fields: 1, foil: 0.3, pulse: 0, shapes: 0, beams: 0 }
+      modes: { fog: 1, oil: 1, ink: 0.8, lava: 1, metamorph: 1, space: 0.2, biocyber: 0.2, river: 0.7, nebula: 1, rays: 0.4, aurora: 0.9, waves: 0.6, fields: 1, foil: 0.3, pulse: 0, shapes: 0, beams: 0 }
     },
     ambient: {
       name: 'Ambient', bpm: { min: 60, max: 120, center: 85 },
@@ -71,7 +73,7 @@ SV.theme = {
       speed: 0.45, flash: 0, pulseDecaySec: 0.8, energy: 0.1, modeFadeSec: 8.0, minBars: 32,
       sway: 0.8, kick: 0.15, burst: 0, trip: 0.35, timeSwitchSec: 60,
       transitions: ['dissolve', 'blend'], transitionBeats: 0, feedback: 0.88, fbZoom: 1.003, fbRot: 0.0008,
-      modes: { metamorph: 1, space: 0.6, biocyber: 0.4, river: 1, nebula: 1, rays: 0.7, aurora: 1, waves: 1, fields: 0.9, foil: 0.8, pulse: 0, shapes: 0.1, beams: 0.1 }
+      modes: { fog: 1, oil: 1, ink: 1, lava: 0.8, metamorph: 1, space: 0.6, biocyber: 0.4, river: 1, nebula: 1, rays: 0.7, aurora: 1, waves: 1, fields: 0.9, foil: 0.8, pulse: 0, shapes: 0.1, beams: 0.1 }
     },
     house: {
       name: 'House', bpm: { min: 110, max: 130, center: 124 },
@@ -79,7 +81,7 @@ SV.theme = {
       speed: 0.9, flash: 0.7, pulseDecaySec: 0.25, energy: 0.6, modeFadeSec: 1.5, minBars: 8,
       sway: 0.3, kick: 0.6, burst: 0.25, trip: 0.4,
       transitions: ['dissolve', 'radial', 'blend'], transitionBeats: 16, feedback: 0.65, fbZoom: 1.006, fbRot: 0.001,
-      modes: { metamorph: 0.5, space: 0.7, biocyber: 0.7, river: 0.8, nebula: 0.6, rays: 0.9, aurora: 0.6, waves: 0.6, fields: 0.7, foil: 0.4, pulse: 1, shapes: 0.6, beams: 0.8 }
+      modes: { fog: 1, oil: 0.9, ink: 0.7, lava: 0.7, metamorph: 0.5, space: 0.7, biocyber: 0.7, river: 0.8, nebula: 0.6, rays: 0.9, aurora: 0.6, waves: 0.6, fields: 0.7, foil: 0.4, pulse: 1, shapes: 0.6, beams: 0.8 }
     },
     techno: {
       name: 'Techno', bpm: { min: 125, max: 150, center: 134 },
@@ -87,7 +89,7 @@ SV.theme = {
       speed: 1.2, flash: 0.9, pulseDecaySec: 0.16, energy: 0.8, modeFadeSec: 0.8, minBars: 8,
       sway: 0.1, kick: 1.0, burst: 0.6, trip: 0.6,
       transitions: ['zoom', 'radial', 'dissolve'], transitionBeats: 16, feedback: 0.72, fbZoom: 1.012, fbRot: 0.002,
-      modes: { metamorph: 0.3, space: 1, biocyber: 1, river: 0.6, nebula: 0.5, rays: 1, aurora: 0.3, waves: 0.4, fields: 0.2, foil: 0.2, pulse: 1, shapes: 1, beams: 1 }
+      modes: { fog: 0.9, oil: 0.6, ink: 0.6, lava: 0.4, metamorph: 0.3, space: 1, biocyber: 1, river: 0.6, nebula: 0.5, rays: 1, aurora: 0.3, waves: 0.4, fields: 0.2, foil: 0.2, pulse: 1, shapes: 1, beams: 1 }
     },
     fast: {
       name: 'Schnell', bpm: { min: 150, max: 190, center: 172 },
@@ -95,7 +97,7 @@ SV.theme = {
       speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.10, energy: 1.0, modeFadeSec: 0.4, minBars: 8,
       sway: 0.1, kick: 0.8, burst: 1.0, trip: 0.7,
       transitions: ['zoom', 'radial'], transitionBeats: 32, feedback: 0.6, fbZoom: 1.018, fbRot: 0.003,
-      modes: { metamorph: 0.2, space: 1, biocyber: 0.9, river: 0.7, nebula: 0.4, rays: 0.9, aurora: 0.3, waves: 0.3, fields: 0.1, foil: 0.1, pulse: 1, shapes: 1, beams: 1 }
+      modes: { fog: 0.7, oil: 0.6, ink: 0.6, lava: 0.3, metamorph: 0.2, space: 1, biocyber: 0.9, river: 0.7, nebula: 0.4, rays: 0.9, aurora: 0.3, waves: 0.3, fields: 0.1, foil: 0.1, pulse: 1, shapes: 1, beams: 1 }
     }
   },
   // Neutrale Werte, solange Auto noch keinen Stil erkannt hat
@@ -104,13 +106,13 @@ SV.theme = {
     speed: 1, flash: 0.8, pulseDecaySec: 0.22, energy: null, modeFadeSec: 1.2, minBars: 8,
     sway: 0.3, kick: 0.5, burst: 0.2, trip: 0.3,
     transitions: ['blend', 'dissolve', 'radial', 'zoom'], transitionBeats: 8, feedback: 0.7, fbZoom: 1.005, fbRot: 0.001,
-    modes: { metamorph: 1, space: 1, biocyber: 1, river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1 }
+    modes: { fog: 1, oil: 1, ink: 1, lava: 1, metamorph: 1, space: 1, biocyber: 1, river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1 }
   },
 
   // Startwerte des Steuerpults (werden danach im Browser gespeichert)
   defaults: {
     style: 'auto',     // auto | ambient | house | techno | fast
-    mode: 'river',
+    mode: 'fog',
     autopilot: true,
     autopilotBars: 16,
     character: 'organic', // organic | mixed | geometric
@@ -121,7 +123,8 @@ SV.theme = {
     saturation: 1.0,
     intensity: 0.85,
     speed: 1.0,
-    flashAmount: 0.6,  // Staerke der Beat-Blitze (0 = aus)
+    flashAmount: 0.3,  // Staerke der Beat-Blitze (0 = aus)
+    reactivity: 0.3,   // 0 = fliessend (stark geglaettet), 1 = direkt auf jeden Schlag
     trip: 0,           // Psychedelik-Regler, wird zum Stilwert addiert
     motion: 1.0,       // Bewegungs-Regler: skaliert Wiegen, Pumpen, Explosionen
     gain: 1.0,

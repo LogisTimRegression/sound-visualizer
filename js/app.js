@@ -84,7 +84,7 @@
       const waiting = performance.now() - lastMsg > 2000;
       hint.classList.toggle('hidden', !waiting);
       hint.textContent = 'Warte auf Steuerpult … Klick oder F = Vollbild';
-      bus.post({ t: 'outAlive', fps: Math.round(r.fps) });
+      bus.post({ t: 'outAlive', fps: Math.round(r.fps), scale: r.scale });
     }, 1000);
     stage.addEventListener('dblclick', () => fullscreen(document.documentElement));
     stage.addEventListener('click', () => {
@@ -210,6 +210,7 @@
     slider('inSpeed', 'oSpeed', 'speed', v => '×' + v.toFixed(2));
     slider('inFlash', 'oFlash', 'flashAmount', pct);
     slider('inMotion', 'oMotion', 'motion', pct);
+    slider('inReact', 'oReact', 'reactivity', v => v < 0.2 ? 'fließend' : v > 0.75 ? 'direkt' : Math.round(v * 100) + ' %');
     slider('inTrip', 'oTrip', 'trip', v => v === 0 ? 'nach Musik' : '+' + Math.round(v * 100) + ' %');
 
     /* --- Modi --- */
@@ -440,7 +441,9 @@
       $('strobeInfo').textContent = st.active ? 'noch ' + st.left.toFixed(1) + ' s' : st.cooldown > 0 ? 'Pause ' + st.cooldown.toFixed(1) + ' s' : 'halten';
       if (!solo) {
         const alive = now - outAliveAt < 2500;
-        $('outState').textContent = alive ? '· Ausgabefenster verbunden (' + outFps + ' fps)' : '· kein Ausgabefenster offen';
+        $('outState').textContent = alive ? '· Ausgabefenster verbunden (' + outFps + ' fps), Vorschau gedrosselt' : '· kein Ausgabefenster offen';
+        // GPU dem Ausgabefenster ueberlassen
+        if (renderer) renderer.maxFps = alive ? 12 : 0;
       }
       requestAnimationFrame(ui);
     }

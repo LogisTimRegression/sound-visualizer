@@ -4,7 +4,7 @@ window.SV = window.SV || {};
 
 SV.flags = {
   // Welche Modi es gibt. false = Modus verschwindet aus Dashboard und Autopilot.
-  modes: { metamorph: true, space: true, biocyber: true, river: true, nebula: true, rays: true, aurora: true, waves: true, fields: true, foil: true, pulse: true, shapes: true, beams: true },
+  modes: { fog: true, oil: true, ink: true, lava: true, metamorph: true, space: true, biocyber: true, river: true, nebula: true, rays: true, aurora: true, waves: true, fields: true, foil: true, pulse: true, shapes: true, beams: true },
   autopilot: true,          // Autopilot-Funktion verfuegbar
   autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
   feedback: true,          // Nachleuchten/Spuren-Ebene (kostet etwas GPU)
