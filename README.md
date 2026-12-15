@@ -38,7 +38,9 @@ Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Tast
 Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult ziehen. Die Dateien bleiben im Browser auf diesem Gerät, in voller Qualität, nichts wird hochgeladen und nichts kommt ins Repo. Nach Neuladen der Seite neu wählen.
 
 - **Clip-Modi** (erscheinen erst mit geladenen Clips, unabhängig vom Charakter): Gegenlicht (helle Stellen strahlen, Dunkles wirft Schatten), Farbwandel (Helligkeit in Stimmungsfarben, Nebeltextur, wandernde Konturen), Neonkontur (nur leuchtende Umrisse), Verflüssigt (verwirbelt, Farbkanäle getrennt, schillernd). Tasten H J K N.
+- **Clips einmischen** (Schalter, Standard aus): Clips sind optional. Aus = alle bisherigen Modi wie gehabt, geladene Clips warten. An = Clip-Modi kommen dazu, Anteil im Autopilot per Regler „Clip-Anteil“.
 - **Nur Clip-Modi**: Autopilot und Auswahl nur noch mit Clips.
+- Clip-Ende: kein harter Sprung an den Anfang, der Clip blendet in sich selbst von vorn über.
 - **Clip-Wechsel**: Autopilot wechselt den Clip alle n Takte auf dem Taktanfang, mit Überblendung. „Nächster“ oder Taste V wechselt sofort.
 - **Abspieltempo**, optional „Tempo folgt Musik“ (ruhig ×0,8 bis energisch ×1,25).
 - Querformat füllt das Bild, Hochformat (Handyvideos) füllt die Höhe und wird seitlich gespiegelt angesetzt.

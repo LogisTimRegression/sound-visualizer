@@ -141,11 +141,13 @@ SV.theme = {
     chaos: 0.4,        // Zufall: 0 = berechenbar, 1 = ueberraschend
     transSpeed: 1.0,   // Uebergangstempo (Faktor, groesser = schneller)
     clipFadeSec: 4,    // Ueberblendung zwischen Clips
+    clipsOn: false,    // Clips einmischen (zuschaltbar)
+    clipShare: 0.5,    // Anteil der Clip-Modi im Autopilot
     clipAuto: true,    // Clips im Autopilot wechseln
     clipBars: 16,
     clipOnly: false,   // nur Clip-Modi, sobald Clips geladen sind
     clipSpeed: 1.0,    // Abspieltempo der Clips
-    clipReact: true,   // Abspieltempo folgt leicht der Energie der Musik
+    clipReact: false,   // Abspieltempo folgt leicht der Energie der Musik
     gain: 1.0,
     sensitivity: 1.0
   }

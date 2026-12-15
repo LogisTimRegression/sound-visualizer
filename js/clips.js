@@ -32,7 +32,7 @@ window.SV = window.SV || {};
         if (!file || !(file.type || '').startsWith('video/') && !/\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name)) continue;
         const key = keyOf(file);
         if (this.clips.some(c => c.key === key)) continue;
-        this.clips.push({ key, name: file.name.replace(/\.[^.]+$/, ''), file, url: URL.createObjectURL(file), video: null, tex: null });
+        this.clips.push({ key, name: file.name.replace(/\.[^.]+$/, ''), file, url: URL.createObjectURL(file) });
         n++;
       }
       if (n) this._changed();
@@ -43,19 +43,18 @@ window.SV = window.SV || {};
       const i = this.clips.findIndex(c => c.key === key);
       if (i < 0) return;
       const c = this.clips[i];
-      this._release(c);
+      if (this.cur && this.cur.clip === c) { this._release(this.cur); this.cur = null; }
+      if (this.prev && this.prev.clip === c) { this._release(this.prev); this.prev = null; this.mix = 0; }
       URL.revokeObjectURL(c.url);
       this.clips.splice(i, 1);
-      if (this.cur === c) this.cur = null;
-      if (this.prev === c) { this.prev = null; this.mix = 0; }
       this._changed();
     }
 
     files() { return this.clips.map(c => c.file); }
     get(key) { return this.clips.find(c => c.key === key) || null; }
 
-    _video(c) {
-      if (c.video) return c.video;
+    /* Eine Abspiel-Instanz: eigenes <video>. Derselbe Clip kann zweimal laufen (Ueberblendung am Schleifenende). */
+    _instance(c) {
       const v = document.createElement('video');
       v.muted = true;
       v.loop = true;
@@ -63,69 +62,80 @@ window.SV = window.SV || {};
       v.setAttribute('playsinline', '');
       v.setAttribute('muted', '');
       v.preload = 'auto';
+      const inst = { clip: c, video: v, fresh: true, rvfc: false };
       v.addEventListener('error', () => this._failed(c));
       v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) this._failed(c); });
       v.src = c.url;
       v.play().catch(() => {});
-      c.video = v;
-      c.fresh = true;
       if ('requestVideoFrameCallback' in v) {
-        const onFrame = () => { c.fresh = true; if (c.video === v) v.requestVideoFrameCallback(onFrame); };
+        const onFrame = () => { inst.fresh = true; if (inst.video === v) v.requestVideoFrameCallback(onFrame); };
         v.requestVideoFrameCallback(onFrame);
-        c.rvfc = true;
+        inst.rvfc = true;
       }
-      return v;
+      return inst;
     }
 
-    _release(c) {
-      if (!c || !c.video) return;
-      c.video.pause();
-      c.video.removeAttribute('src');
-      c.video.load();
-      c.video = null;
-      c.dropTex = true; // Renderer gibt die Textur frei
+    _release(inst) {
+      if (!inst || !inst.video) return;
+      inst.video.pause();
+      inst.video.removeAttribute('src');
+      inst.video.load();
+      inst.video = null;
+    }
+
+    _fadeTo(c, s, sec) {
+      if (this.prev) this._release(this.prev);
+      this.prev = this.cur;
+      this.cur = this._instance(c);
+      this.cur.video.playbackRate = this.rate || 1;
+      this.mix = this.prev ? 1 : 0;
+      // Dauer: Regler, je nach Zufall mal kuerzer, mal laenger
+      const ch = s.chaos == null ? 0.4 : s.chaos;
+      let g = 0; for (let i = 0; i < 4; i++) g += Math.random();
+      this.fadeDur = sec * Math.exp((g - 2) / 0.58 * ch * 0.5);
     }
 
     /* Pro Frame: gewuenschten Clip aus dem Zustand uebernehmen, Ueberblendung, Abspieltempo.
        need = ein Clip-Modus ist gerade sichtbar (sonst wird pausiert, spart Dekodierung). */
     update(s, f, dt, need) {
       const C = SV.theme.clips;
+      const fadeSec = s.clipFadeSec || C.fadeSec || 4;
       let want = s.clipKey ? this.get(s.clipKey) : null;
-      if (!want && this.clips.length) want = this.cur || this.clips[0];
-      if (want && want !== this.cur) {
-        if (this.prev && this.prev !== want) this._release(this.prev);
-        this.prev = this.cur;
-        this.cur = want;
-        this.mix = this.prev ? 1 : 0;
-        // Dauer: Regler, je nach Zufall mal kuerzer, mal laenger
-        const ch = s.chaos == null ? 0.4 : s.chaos;
-        let g = 0; for (let i = 0; i < 4; i++) g += Math.random();
-        this.fadeDur = (s.clipFadeSec || C.fadeSec || 4) * Math.exp((g - 2) / 0.58 * ch * 0.5);
+      if (!want && this.clips.length) want = (this.cur && this.cur.clip) || this.clips[0];
+      if (want && (!this.cur || want !== this.cur.clip)) this._fadeTo(want, s, fadeSec);
+      // Schleifenende: kein harter Sprung an den Anfang, sondern Ueberblendung in denselben Clip von vorn
+      const cv = this.cur && this.cur.video;
+      if (cv && this.mix === 0 && cv.duration > 2 && isFinite(cv.duration)) {
+        const loopFade = Math.min(fadeSec, cv.duration * 0.35);
+        const left = (cv.duration - cv.currentTime) / Math.max(0.1, cv.playbackRate || 1);
+        if (left < loopFade) this._fadeTo(this.cur.clip, { chaos: 0 }, Math.max(0.5, left - 0.1));
       }
       if (this.mix > 0) {
-        this.mix = Math.max(0, this.mix - dt / (this.fadeDur || C.fadeSec || 4));
+        this.mix = Math.max(0, this.mix - dt / (this.fadeDur || fadeSec));
         if (this.mix === 0 && this.prev) { this._release(this.prev); this.prev = null; }
       }
-      for (const c of [this.cur, this.prev]) {
-        if (!c) continue;
-        const v = this._video(c);
-        if (need && v.paused) v.play().catch(() => {});
-        else if (!need && !v.paused) v.pause();
+      for (const i of [this.cur, this.prev]) {
+        if (!i || !i.video) continue;
+        if (need && i.video.paused) i.video.play().catch(() => {});
+        else if (!need && !i.video.paused) i.video.pause();
       }
-      // Abspieltempo: Grundtempo, optional leicht von der Energie der Musik gezogen (nur alle 0,5 s, ruckelt sonst)
+      // Abspieltempo: nur selten und nur bei deutlicher Aenderung setzen (jede Aenderung kann kurz haken)
       this.rateT += dt;
-      if (this.rateT > 0.5 && this.cur && this.cur.video) {
+      if (this.rateT > 2) {
         this.rateT = 0;
         let r = s.clipSpeed || 1;
         if (s.clipReact && f && f.active && !f.silent) r *= C.rateMin + (C.rateMax - C.rateMin) * Math.min(1, f.arousal || 0);
-        r = Math.round(r * 20) / 20;
-        for (const c of [this.cur, this.prev]) if (c && c.video && Math.abs(c.video.playbackRate - r) > 0.01) c.video.playbackRate = r;
+        r = Math.round(r * 10) / 10;
+        if (Math.abs((this.rate || 1) - r) >= 0.1) {
+          this.rate = r;
+          for (const i of [this.cur, this.prev]) if (i && i.video) i.video.playbackRate = r;
+        }
       }
     }
 
-    /* Ausgabe fuer den Renderer: bis zu zwei Clips mit Gewicht */
+    /* Ausgabe fuer den Renderer: bis zu zwei Instanzen mit Gewicht */
     slots() {
-      const ok = c => c && c.video && c.video.readyState >= 2 && c.video.videoWidth > 0;
+      const ok = i => i && i.video && i.video.readyState >= 2 && i.video.videoWidth > 0;
       return { cur: ok(this.cur) ? this.cur : null, prev: ok(this.prev) ? this.prev : null, mix: this.mix };
     }
   }
