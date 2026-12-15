@@ -180,6 +180,7 @@ uniform vec2 uRes;
 uniform float uFb, uZoom, uRot, uHue, uTime, uDrift;
 uniform vec4 uP[16];   // Partikel: x, y, Alter 0..1, Groesse
 uniform vec3 uPC[16];  // Partikelfarbe (schon mit Staerke multipliziert)
+uniform vec4 uPT[16];  // Form (0 Wolke, 1 Ring, 2 Spirale, 3 Faecher, 4 Strom), Verschwinden (0..4), Zufallswert, Dichte
 uniform float uPN;
 float h1(float n){ return fract(sin(n) * 43758.5453); }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
@@ -197,26 +198,59 @@ void main(){
   h = max(h * uFb - 1.5 / 255.0, 0.0);
   vec3 sc = texture2D(uScene, uv).rgb;
   vec3 col = max(sc, h);
-  // Partikel: Kern, sich ausbreitender Ring, Funkenkranz (laufen mit in die Spuren)
+  // Partikel-Ereignisse: viele feine Koerner unterschiedlicher Groesse, in verschiedenen Formen verteilt,
+  // tauchen unterschiedlich auf und verfluechtigen sich unterschiedlich (laufen mit in die Spuren)
   vec2 p = (uv - 0.5) * vec2(asp, 1.0);
   for (int i = 0; i < 16; i++) {
     if (float(i) >= uPN) break;
     vec4 q = uP[i];
+    vec4 ty = uPT[i];
     float age = q.z;
-    vec2 d = p - q.xy;
-    float r = length(d);
-    float R = q.w * (1.0 - (1.0 - age) * (1.0 - age));
-    float fade = (1.0 - age) * smoothstep(0.0, 0.06, age);
-    // weicher Ring, leuchtender Kern, ein Kranz kleiner Lichtpunkte, die nach aussen treiben
-    float ring = exp(-pow((r - R) * (30.0 - 12.0 * age), 2.0)) * fade * 0.35;
-    float core = exp(-r * 28.0) * fade * fade * 0.9;
-    float ang = atan(d.y, d.x) + 3.1416;
-    float N = 9.0;
-    float seg = floor(ang / 6.2832 * N);
-    float ca = (seg + 0.5) / N * 6.2832 + (h1(seg + float(i) * 7.0) - 0.5) * 0.4;
-    vec2 dp = q.xy + vec2(cos(ca + 3.1416), sin(ca + 3.1416)) * R * (1.1 + 0.4 * h1(seg * 3.1 + float(i)));
-    float dot1 = step(0.35, h1(seg + float(i) * 13.0)) * exp(-length(p - dp) * 140.0) * fade;
-    col += uPC[i] * (ring + core + dot1 * 0.8);
+    float R = q.w * (0.15 + 0.85 * (1.0 - (1.0 - age) * (1.0 - age)));   // schnell auf, dann langsam weiter
+    vec2 d = (p - q.xy) / R;
+    float rd = length(d);
+    if (rd > 2.2) continue;
+    float seed = ty.z * 100.0;
+    float vanish = ty.y;
+    // Verwehen: Koerner treiben mit wachsendem Alter auseinander
+    if (vanish > 2.5 && vanish < 3.5) d += vec2(sin(d.y * 4.0 + seed), cos(d.x * 4.0 + seed * 1.7)) * age * age * 0.5;
+    float ang = atan(d.y, d.x);
+    // Dichte je Form
+    float shp = ty.x, dens;
+    if (shp < 0.5) dens = exp(-rd * rd * 1.6);
+    else if (shp < 1.5) dens = exp(-pow((rd - 1.0) * 3.5, 2.0));
+    else if (shp < 2.5) dens = exp(-pow((fract(ang / 6.2832 * 3.0 + rd * 0.9 + seed) - 0.5) * 5.0, 2.0)) * smoothstep(1.4, 0.2, rd);
+    else if (shp < 3.5) { float a0 = seed * 6.2832; float da = abs(mod(ang - a0 + 3.1416, 6.2832) - 3.1416); dens = exp(-da * da * 4.0) * smoothstep(1.6, 0.1, rd); }
+    else { vec2 dir = vec2(cos(seed * 6.2832), sin(seed * 6.2832)); float along = dot(d, dir), across = dot(d, vec2(-dir.y, dir.x)); dens = exp(-across * across * 30.0) * smoothstep(1.5, 0.0, abs(along)); }
+    // Koerner in zwei gegeneinander gedrehten Rastern (kein sichtbares Gitter)
+    float grain = 0.0;
+    for (int L = 0; L < 2; L++) {
+      float fl = float(L);
+      float g = fl < 0.5 ? 0.11 : 0.067;
+      float ra = seed * 2.1 + fl * 1.3;
+      vec2 dr = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * d + fl * 0.37;
+      vec2 cid = floor(dr / g);
+      vec2 cst = fract(dr / g) - 0.5;
+      float hh = h1(dot(cid, vec2(12.9898, 78.233)) + seed + fl * 31.0);
+      float hs = h1(dot(cid, vec2(39.34, 11.71)) + seed * 1.3 + fl * 17.0);
+      float present = step(1.0 - ty.w * dens * (fl < 0.5 ? 0.8 : 1.0), hh);
+      float big = step(0.95, hs) * (1.0 - fl);                     // wenige grosse, weiche Lichtpunkte
+      float rad = mix(0.05 + 0.14 * hs * hs, 0.3, big);             // in Zellen
+      vec2 jit = (vec2(h1(hh * 53.1), h1(hh * 91.7)) - 0.5) * max(0.0, 1.0 - 2.0 * rad);
+      float born = smoothstep(hh * 0.25, hh * 0.25 + 0.05, age);   // nacheinander aufploppen
+      // Verschwinden, immer weich: 0 Ausblenden, 1 Schrumpfen, 2 Funkeln/Aussetzen, 3 Verwehen, 4 von innen aufloesen
+      float life = 1.0 - smoothstep(0.55, 1.0, age);
+      if (vanish < 0.5) life = (1.0 - age) * (1.0 - age);
+      else if (vanish < 1.5) rad *= (1.0 - age);
+      else if (vanish < 2.5) life *= step(age * 1.1, h1(hh * 17.0 + floor(age * 12.0)) * 0.6 + 0.4 * (1.0 - age));
+      else if (vanish > 3.5) life *= smoothstep(age * 1.6 - 0.2, age * 1.6, rd);
+      grain += exp(-pow(length(cst - jit) / max(rad, 0.01), 2.0) * 2.5) * present * born * life * mix(0.4 + hs, 0.35, big);
+    }
+    float life = 1.0 - smoothstep(0.55, 1.0, age);
+    float born = smoothstep(0.0, 0.08, age);
+    // feiner Dunst des Ereignisses
+    float haze = dens * 0.08 * life * born;
+    col += uPC[i] * (grain * 1.4 + haze);
   }
   gl_FragColor = vec4(col, 1.0);
 }

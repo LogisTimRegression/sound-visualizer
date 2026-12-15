@@ -77,7 +77,7 @@ window.SV = window.SV || {};
       this.precision = hp && hp.precision > 0 ? 'highp' : 'mediump';
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
-      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN']);
+      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT']);
       this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT',
         'uBg', 'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2',
         'uLevel', 'uBass', 'uPulse', 'uTrip']);
@@ -89,6 +89,7 @@ window.SV = window.SV || {};
       this.parts = [];
       this.partBuf = new Float32Array(MAXP * 4);
       this.partCol = new Float32Array(MAXP * 3);
+      this.partTy = new Float32Array(MAXP * 4);
       this.rainT = 0;
       this.transType = 0;
       this.transSeed = 0;
@@ -372,6 +373,7 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uDrift, (sp.sway || 0) * motion + this.trip);
       gl.uniform4fv(pr.u.uP, this.partBuf);
       gl.uniform3fv(pr.u.uPC, this.partCol);
+      gl.uniform4fv(pr.u.uPT, this.partTy);
       gl.uniform1f(pr.u.uPN, this.parts.length);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
@@ -431,7 +433,9 @@ window.SV = window.SV || {};
         if (P.length >= MAXP) return;
         const c = this.pal[1 + Math.floor(Math.random() * 2)];
         const w = Math.random() < 0.3 ? [1, 1, 1] : c;
-        P.push({ x, y, age: 0, life: 2.5 + Math.random() * 5 * (1 - 0.4 * this.react), size: 0.15 + Math.random() * 0.45 * (gen ? 0.6 : 1),
+        // Form, Art des Verschwindens, Zufallswert, Dichte: jedes Ereignis anders
+        const ty = [Math.floor(Math.random() * 5), Math.floor(Math.random() * 5), Math.random(), 0.25 + Math.random() * 0.6];
+        P.push({ x, y, age: 0, ty, life: 2.5 + Math.random() * 5.5 * (1 - 0.4 * this.react), size: (0.08 + Math.pow(Math.random(), 1.5) * 0.6) * (gen ? 0.6 : 1),
           col: [w[0] * 0.8 + 0.2, w[1] * 0.8 + 0.2, w[2] * 0.8 + 0.2], gen, seeded: false, vx: (Math.random() - 0.5) * 0.03, vy: (Math.random() - 0.5) * 0.03 });
       };
       const rnd = () => [(Math.random() - 0.5) * asp * 0.9, (Math.random() - 0.5) * 0.85];
@@ -469,6 +473,7 @@ window.SV = window.SV || {};
         const q = P[i];
         this.partBuf.set([q.x, q.y, q.age, q.size], i * 4);
         this.partCol.set([q.col[0] * k, q.col[1] * k, q.col[2] * k], i * 3);
+        this.partTy.set(q.ty, i * 4);
       }
     }
 
