@@ -61,6 +61,8 @@ window.SV = window.SV || {};
       this.canvas = canvas;
       this.pixelRatio = opts.pixelRatio || 1;
       this.getInput = opts.getInput; // () => ({ f, s })
+      this.clips = opts.clips || null; // SV.ClipDeck oder null
+      this.vtex = new Map();           // Clip -> Textur
       const gl = canvas.getContext('webgl', {
         alpha: false, antialias: false, premultipliedAlpha: false,
         preserveDrawingBuffer: !!opts.preserve, powerPreference: 'high-performance'
@@ -115,7 +117,8 @@ window.SV = window.SV || {};
     _program(sceneSrc) {
       const names = ['uRes', 'uTime', 'uBass', 'uLowMid', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uFlash', 'uPhase', 'uBeat',
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
-        'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed'];
+        'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
+        'uVid0', 'uVid1', 'uVidAsp', 'uVidMix'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -296,6 +299,7 @@ window.SV = window.SV || {};
 
       this._resize();
       const gl = this.gl;
+      this._clipFrame(s, f, dt);
       const CW = this.canvas.width, CH = this.canvas.height;
       this._adapt(dt);
       // interne Aufloesung: weiche Bilder brauchen keine volle Pixelzahl, hochskaliert wird linear
@@ -356,6 +360,45 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uMaxLum, L.maxBrightness);
       gl.uniform3fv(pr.u.uStrobeCol, this.strobeCol);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    /* Clips: Zustand nachziehen, neue Videobilder in Texturen laden (nur wenn ein Clip-Modus sichtbar ist) */
+    _clipFrame(s, f, dt) {
+      this.vid = null;
+      if (!this.clips) return;
+      const isClip = id => { const m = SV.MODES.find(x => x.id === id); return !!m && m.kind === 'clip'; };
+      const need = isClip(this.cur) || (this.fade < 1 && isClip(this.prev));
+      this.clips.update(s, f, dt, need);
+      const sl = this.clips.slots();
+      const gl = this.gl;
+      for (const [c, tex] of this.vtex) {
+        if (c !== sl.cur && c !== sl.prev) { gl.deleteTexture(tex); this.vtex.delete(c); }
+      }
+      if (!need || !sl.cur) return;
+      const up = c => {
+        let tex = this.vtex.get(c);
+        const first = !tex;
+        if (first) {
+          tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          this.vtex.set(c, tex);
+        }
+        if (first || c.fresh || !c.rvfc) {
+          c.fresh = false;
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.video); } catch (e) { /* Bild noch nicht bereit */ }
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        }
+        return { tex, asp: c.video.videoWidth / Math.max(1, c.video.videoHeight) };
+      };
+      const a = up(sl.cur);
+      const b = sl.prev && sl.mix > 0.001 ? up(sl.prev) : a;
+      this.vid = { a, b, mix: sl.prev ? sl.mix : 0 };
     }
 
     /* Aufloesung so regeln, dass die Bildrate bei ~60 fps bleibt */
@@ -437,6 +480,20 @@ window.SV = window.SV || {};
       gl.uniform3fv(u.uC1, this.pal[1]);
       gl.uniform3fv(u.uC2, this.pal[2]);
       gl.uniform1fv(u.uSpec, f.spec && f.spec.length === 16 ? f.spec : ZERO16);
+      if (this.vid && u.uVid0) {
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.vid.a.tex);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.vid.b.tex);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(u.uVid0, 2);
+        gl.uniform1i(u.uVid1, 3);
+        gl.uniform2f(u.uVidAsp, this.vid.a.asp, this.vid.b.asp);
+        gl.uniform1f(u.uVidMix, this.vid.mix);
+      } else if (u.uVid0) {
+        gl.uniform1i(u.uVid0, 2);
+        gl.uniform1i(u.uVid1, 3);
+        gl.uniform2f(u.uVidAsp, 1.7778, 1.7778);
+        gl.uniform1f(u.uVidMix, 0);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

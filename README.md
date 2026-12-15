@@ -22,7 +22,7 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 
 ## Modi und Charakter
 
-Organisch: Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Organisch: Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
 Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:
@@ -32,6 +32,19 @@ Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Tast
 - **Nachleuchten/Feedback**: Spuren, Sog nach außen, Farbdrift. Strobe läuft nie in die Spuren.
 - **Übergänge** wie beim DJ: Blende, Auflösen, Kreis, Sog. Dauer in Beats (z. B. 16 bei Techno), sonst in Sekunden. Der Autopilot wechselt auf Taktgrenzen.
 - **Kontrast**: Nach einem Drop für 8 Takte Komplementärfarben.
+
+## Eigene Clips
+
+Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult ziehen. Die Dateien bleiben im Browser auf diesem Gerät, in voller Qualität, nichts wird hochgeladen und nichts kommt ins Repo. Nach Neuladen der Seite neu wählen.
+
+- **Clip-Modi** (erscheinen erst mit geladenen Clips, unabhängig vom Charakter): Gegenlicht (helle Stellen strahlen, Dunkles wirft Schatten), Farbwandel (Helligkeit in Stimmungsfarben, Nebeltextur, wandernde Konturen), Neonkontur (nur leuchtende Umrisse), Verflüssigt (verwirbelt, Farbkanäle getrennt, schillernd). Tasten H J K N.
+- **Nur Clip-Modi**: Autopilot und Auswahl nur noch mit Clips.
+- **Clip-Wechsel**: Autopilot wechselt den Clip alle n Takte auf dem Taktanfang, mit Überblendung. „Nächster“ oder Taste V wechselt sofort.
+- **Abspieltempo**, optional „Tempo folgt Musik“ (ruhig ×0,8 bis energisch ×1,25).
+- Querformat füllt das Bild, Hochformat (Handyvideos) füllt die Höhe und wird seitlich gespiegelt angesetzt.
+- Das Ausgabefenster bekommt die Dateien direkt vom Steuerpult, wenn es über „Ausgabefenster öffnen“ gestartet wurde. Ein von Hand geöffnetes `?view=output` bekommt keine Clips.
+- Formate: was der Browser abspielt. iPhone-Videos (HEVC/.mov) laufen in Safari; in Chrome/Edge unter Windows nur mit Hardware-Dekodierung, sonst in der Kamera „Maximale Kompatibilität“ (H.264) wählen. 4K geht, 1080p schont den Laptop.
+- Werte in `js/theme.js` unter `clips`, Schalter `clips` in `js/flags.js`.
 
 ## Stile
 
@@ -71,6 +84,7 @@ index.html        Einstieg, Markup aller Ansichten
 css/app.css       Oberfläche (Farben aus theme.js)
 js/audio.js       Eingang, Frequenzbänder, Onsets, BPM, Beat-Phase, Stimmung
 js/shaders.js     Modi als GLSL-Shader
+js/clips.js       Eigene Videoclips (lokal), Überblendung, Abspieltempo
 js/renderer.js    WebGL, Überblendung, Blitze, Strobe, Paletten
 js/safety.js      Strobe-Stoß/Pause, Blitz-Begrenzung
 js/autopilot.js   Moduswechsel auf Phrasen/Drops, Fenster-Bus
