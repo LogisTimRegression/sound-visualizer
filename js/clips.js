@@ -12,10 +12,17 @@ window.SV = window.SV || {};
       this.prev = null;         // ausblendender Clip
       this.mix = 0;             // Anteil des ausblendenden Clips (1 -> 0)
       this.listeners = [];
+      this.errListeners = [];
       this.rateT = 0;
     }
 
     onChange(fn) { this.listeners.push(fn); }
+    onError(fn) { this.errListeners.push(fn); }
+    _failed(c) {
+      if (c.failed) return;
+      c.failed = true;
+      for (const fn of this.errListeners) fn(c);
+    }
     _changed() { for (const fn of this.listeners) fn(this); }
 
     /* Dateien hinzufuegen (doppelte werden ignoriert). Gibt die Anzahl neuer Clips zurueck. */
@@ -56,6 +63,8 @@ window.SV = window.SV || {};
       v.setAttribute('playsinline', '');
       v.setAttribute('muted', '');
       v.preload = 'auto';
+      v.addEventListener('error', () => this._failed(c));
+      v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) this._failed(c); });
       v.src = c.url;
       v.play().catch(() => {});
       c.video = v;

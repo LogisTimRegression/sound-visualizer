@@ -102,3 +102,4 @@ footer { margin-top: 12px; }
 .clip .x { color: var(--muted); padding: 0 4px; }
 .clip .x:hover { color: var(--danger); }
 body.dropping .panel { outline: 3px dashed var(--accent2); outline-offset: -6px; }
+.stale { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: 10px 14px; background: var(--danger); color: #fff; font-size: 14px; text-align: center; }
