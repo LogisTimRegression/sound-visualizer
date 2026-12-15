@@ -42,6 +42,7 @@ Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult z
 - **Clip-Wechsel**: Autopilot wechselt den Clip alle n Takte auf dem Taktanfang, mit Überblendung. „Nächster“ oder Taste V wechselt sofort.
 - **Abspieltempo**, optional „Tempo folgt Musik“ (ruhig ×0,8 bis energisch ×1,25).
 - Querformat füllt das Bild, Hochformat (Handyvideos) füllt die Höhe und wird seitlich gespiegelt angesetzt.
+- **Clip-Ordner** (Chrome/Edge am Rechner): einmal „Clip-Ordner wählen“, der Browser merkt sich den Ordner. Beim nächsten Start „Ordner verbinden“ klicken (Freigabe), dann werden alle Videos daraus geladen. Safari/iPad: Einzelne Clips oder Drag-and-drop.
 - Das Ausgabefenster bekommt die Dateien direkt vom Steuerpult, wenn es über „Ausgabefenster öffnen“ gestartet wurde. Ein von Hand geöffnetes `?view=output` bekommt keine Clips.
 - Formate: was der Browser abspielt. iPhone-Videos (HEVC/.mov) laufen in Safari; in Chrome/Edge unter Windows nur mit Hardware-Dekodierung, sonst in der Kamera „Maximale Kompatibilität“ (H.264) wählen. 4K geht, 1080p schont den Laptop.
 - Werte in `js/theme.js` unter `clips`, Schalter `clips` in `js/flags.js`.

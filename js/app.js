@@ -426,7 +426,7 @@
     function addClips(files) {
       const before = deck.clips.length;
       const n = deck.add(files);
-      if (!n) { setStatus('Keine Videodatei erkannt', 'err'); return; }
+      if (!n) { if (!files.length) setStatus('Keine Videodatei erkannt', 'err'); return; }
       // erste Clips: gleich zeigen
       if (!before) {
         const cur = SV.MODES.find(m => m.id === s.mode);
@@ -435,6 +435,43 @@
     }
     if (deck) {
       deck.onChange(clipsChanged);
+      // Clip-Ordner: gemerkter Ordner wird beim Start angeboten (Browser verlangt einen Klick zur Freigabe)
+      if (SV.ClipFolder.supported()) {
+        const CF = SV.ClipFolder;
+        const bPick = $('btnClipDir'), bLoad = $('btnClipDirLoad');
+        bPick.classList.remove('hidden');
+        let dir = null;
+        const loadDir = async ask => {
+          if (!dir || !(await CF.permitted(dir, ask))) return false;
+          const files = await CF.files(dir);
+          if (!files.length) { setStatus('Keine Videos im Ordner ' + dir.name, 'err'); return true; }
+          addClips(files);
+          bLoad.textContent = 'Ordner neu einlesen';
+          return true;
+        };
+        CF.saved().then(async h => {
+          if (!h) return;
+          dir = h;
+          bPick.textContent = 'Anderer Ordner';
+          bPick.classList.remove('primary');
+          bLoad.textContent = 'Ordner verbinden: ' + h.name;
+          bLoad.classList.remove('hidden');
+          try { await loadDir(false); } catch (e) { /* Freigabe per Klick */ }
+        });
+        bLoad.addEventListener('click', () => loadDir(true).catch(e => setStatus('Ordner: ' + e.message, 'err')));
+        bPick.addEventListener('click', async () => {
+          try {
+            dir = await CF.pick();
+            bPick.textContent = 'Anderer Ordner';
+            bPick.classList.remove('primary');
+            bLoad.classList.remove('hidden');
+            await loadDir(true);
+          } catch (e) { if (e.name !== 'AbortError') setStatus('Ordner: ' + e.message, 'err'); }
+        });
+        $('lblClips').classList.remove('primary');
+      } else {
+        $('lblClips').classList.add('primary');
+      }
       $('inClips').addEventListener('change', e => { addClips([...e.target.files]); e.target.value = ''; });
       SV.attachDrop(document.body, addClips);
       const sel = $('selClipBars');

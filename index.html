@@ -11,7 +11,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 
@@ -110,7 +110,9 @@
     <section class="card" id="secClips">
       <h2>Clips <span class="muted small" id="clipState"></span></h2>
       <div class="row">
-        <label class="btn primary file">Clips laden<input id="inClips" type="file" accept="video/*,.mov,.mp4,.m4v,.webm" multiple></label>
+        <button id="btnClipDir" class="btn primary hidden">Clip-Ordner wählen</button>
+        <button id="btnClipDirLoad" class="btn primary hidden">Ordner verbinden</button>
+        <label class="btn file" id="lblClips">Einzelne Clips<input id="inClips" type="file" accept="video/*,.mov,.mp4,.m4v,.webm" multiple></label>
         <button id="btnClipOnly" class="btn toggle">Nur Clip-Modi</button>
       </div>
       <div class="clips" id="clipList"></div>
@@ -122,7 +124,7 @@
       <label class="slider">Abspieltempo <output id="oClipSpeed"></output>
         <input id="inClipSpeed" type="range" min="0.25" max="2" step="0.05"></label>
       <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
-      <p class="muted small">Videos hierher ziehen oder „Clips laden“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
+      <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
     </section>
 
     <!-- Farbe -->
@@ -162,15 +164,15 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G Modus · H J K N Clip-Modi · V nächster Clip · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=7"></script>
-<script src="js/theme.js?v=7"></script>
-<script src="js/safety.js?v=7"></script>
-<script src="js/audio.js?v=7"></script>
-<script src="js/shaders.js?v=7"></script>
-<script src="js/clips.js?v=7"></script>
-<script src="js/renderer.js?v=7"></script>
-<script src="js/autopilot.js?v=7"></script>
-<script src="js/style.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/flags.js?v=8"></script>
+<script src="js/theme.js?v=8"></script>
+<script src="js/safety.js?v=8"></script>
+<script src="js/audio.js?v=8"></script>
+<script src="js/shaders.js?v=8"></script>
+<script src="js/clips.js?v=8"></script>
+<script src="js/renderer.js?v=8"></script>
+<script src="js/autopilot.js?v=8"></script>
+<script src="js/style.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>
