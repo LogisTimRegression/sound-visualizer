@@ -220,11 +220,23 @@ void main(){
 `;
 
 /* Ausgabe-Pass: Helligkeit, Blackout, Strobe, Helligkeitsdeckel */
-SV.PRESENT_SHADER = `
+SV.PRESENT_SHADER = SV.SHADER_HEAD + `
 uniform sampler2D uTex;
-uniform vec2 uRes;
-uniform float uIntensity, uStrobe, uMaxLum, uRain, uRainT;
-uniform vec3 uStrobeCol;
+uniform float uRain, uRainT, uBg;
+// Clip-Hintergrund: Szene liegt per "Screen" ueber dem Clip; der Clip ist abgedunkelt und in die Stimmungsfarben gezogen (Tiefe)
+vec3 bgAt(vec2 uv){
+  vec2 p = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+  vec3 c = vid(p * 0.92);
+  float l = luma(c);
+  vec3 g = l < 0.5 ? mix(uC0 * 0.3, uC1, l * 2.0) : mix(uC1, uC2, l * 2.0 - 1.0);
+  return mix(c, g, 0.35) * uBg * 0.75;
+}
+vec3 S(vec2 uv){
+  vec3 a = texture2D(uTex, uv).rgb;
+  if (uBg < 0.001) return a;
+  vec3 b = bgAt(uv);
+  return 1.0 - (1.0 - a) * (1.0 - b);
+}
 float h21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 // Laufende Tropfen: je Spalte ein Tropfen, der stockend herunterrennt und eine Spur kleiner Troepfchen hinterlaesst
 vec3 runDrops(vec2 uv, float t, float scale){
@@ -271,11 +283,11 @@ void main(){
     float m = clamp(d1.z + d2.z + d3.z, 0.0, 1.0) * uRain;
     // Scheibe leicht beschlagen: ausserhalb der Tropfen weich und etwas dunkler, in den Tropfen klar und gebrochen
     vec2 px = 2.5 / uRes * uRain;
-    vec3 blur = (texture2D(uTex, uv + px).rgb + texture2D(uTex, uv - px).rgb + texture2D(uTex, uv + vec2(px.x, -px.y)).rgb + texture2D(uTex, uv + vec2(-px.x, px.y)).rgb) * 0.25;
-    vec3 clear = texture2D(uTex, uv - n * 0.06).rgb;
+    vec3 blur = (S(uv + px) + S(uv - px) + S(uv + vec2(px.x, -px.y)) + S(uv + vec2(-px.x, px.y))) * 0.25;
+    vec3 clear = S(uv - n * 0.06);
     col = mix(blur * (1.0 - 0.25 * uRain), clear * 1.15 + 0.04 * m, m);
   } else {
-    col = texture2D(uTex, uv).rgb;
+    col = S(uv);
   }
   col *= uIntensity;
   col = mix(col, uStrobeCol * uIntensity, uStrobe);

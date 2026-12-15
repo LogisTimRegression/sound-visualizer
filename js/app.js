@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '11';
+  const BUILD = '12';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -540,6 +540,7 @@
         }
         refresh(); changed();
       });
+      slider('inClipBg', 'oClipBg', 'clipBg', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       slider('inClipShare', 'oClipShare', 'clipShare', v => Math.round(v * 100) + ' %');
       $('btnClipOnly').addEventListener('click', () => {
         s.clipOnly = !s.clipOnly;
