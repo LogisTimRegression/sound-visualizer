@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '12';
+  const BUILD = '13';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -405,6 +405,7 @@
         else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
         else if (k === 'v' && deck) nextClip(true);
+        else if (k === 'x' && deck) $('btnClipsMaster').click();
         else if (k === 'c') setCharacter(CHARS[(CHARS.findIndex(c => c[0] === s.character) + 1) % 3][0]);
         else if (k === 's') setStyle(styleIds[(styleIds.indexOf(s.style) + 1) % styleIds.length]);
         else if (k === 't' && F.tapTempo) engine.tap();
@@ -529,6 +530,12 @@
       $('btnClipAuto').addEventListener('click', () => { s.clipAuto = !s.clipAuto; clipBeats = 0; clipSince = performance.now(); refresh(); changed(); });
       $('btnClipNext').addEventListener('click', () => nextClip(true));
       $('btnClipReact').addEventListener('click', () => { s.clipReact = !s.clipReact; refresh(); changed(); });
+      $('btnClipsMaster').addEventListener('click', () => {
+        s.clipsEnabled = s.clipsEnabled === false;
+        const cur = SV.MODES.find(m => m.id === s.mode);
+        if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
+        refresh(); changed();
+      });
       $('btnClipsOn').addEventListener('click', () => {
         s.clipsOn = !s.clipsOn;
         const cur = SV.MODES.find(m => m.id === s.mode);
@@ -560,6 +567,9 @@
       $('btnClipReact').classList.toggle('on', s.clipReact);
       $('btnClipOnly').classList.toggle('on', s.clipOnly);
       $('btnClipsOn').classList.toggle('on', !!s.clipsOn);
+      const master = s.clipsEnabled !== false;
+      $('btnClipsMaster').classList.toggle('on', master);
+      $('btnClipsMaster').textContent = master ? 'Clips an' : 'Clips aus';
       $('btnClipOnly').classList.toggle('hidden', !s.clipsOn);
       $('clipState').textContent = deck.clips.length ? '· ' + deck.clips.length + ' geladen' : '· keine geladen';
     }
