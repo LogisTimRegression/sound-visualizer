@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '10';
+  const BUILD = '11';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -395,8 +395,9 @@
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
         const m = SV.MODES.find(x => x.key === e.key.toLowerCase());
         if (m) {
-          if (m.kind === 'clip' && !SV.modeAllowed(m, s)) return;
+          if (m.kind === 'clip' && !(s.clipCount > 0)) return;
           if (!SV.modeAllowed(m, s)) { s.character = 'mixed'; s.clipOnly = false; }
+          if (m.kind === 'clip') s.clipsOn = true;
           setMode(m.id, true); refresh(); changed(); return;
         }
         const k = e.key.toLowerCase();
@@ -464,11 +465,7 @@
       const before = deck.clips.length;
       const n = deck.add(files);
       if (!n) { if (!files.length) setStatus('Keine Videodatei erkannt', 'err'); return; }
-      // erste Clips: gleich zeigen
-      if (!before) {
-        const cur = SV.MODES.find(m => m.id === s.mode);
-        if (!cur || cur.kind !== 'clip') { const cm = SV.MODES.find(m => m.kind === 'clip' && SV.modeAllowed(m, Object.assign({}, s, { clipCount: n }))); if (cm) { setMode(cm.id, true); refresh(); changed(); } }
-      }
+      // Clips laufen erst mit, wenn "Clips einmischen" an ist
     }
     if (deck) {
       deck.onChange(clipsChanged);
@@ -532,6 +529,18 @@
       $('btnClipAuto').addEventListener('click', () => { s.clipAuto = !s.clipAuto; clipBeats = 0; clipSince = performance.now(); refresh(); changed(); });
       $('btnClipNext').addEventListener('click', () => nextClip(true));
       $('btnClipReact').addEventListener('click', () => { s.clipReact = !s.clipReact; refresh(); changed(); });
+      $('btnClipsOn').addEventListener('click', () => {
+        s.clipsOn = !s.clipsOn;
+        const cur = SV.MODES.find(m => m.id === s.mode);
+        if (s.clipsOn && deck.clips.length) {
+          if (s.autopilot) pilot.force = true;
+          else { const cm = SV.MODES.find(m => m.kind === 'clip' && SV.modeAllowed(m, s)); if (cm) setMode(cm.id, true); }
+        } else if (!SV.modeAllowed(cur, s)) {
+          const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true);
+        }
+        refresh(); changed();
+      });
+      slider('inClipShare', 'oClipShare', 'clipShare', v => Math.round(v * 100) + ' %');
       $('btnClipOnly').addEventListener('click', () => {
         s.clipOnly = !s.clipOnly;
         const cur = SV.MODES.find(m => m.id === s.mode);
@@ -549,6 +558,8 @@
       $('btnClipAuto').classList.toggle('on', s.clipAuto);
       $('btnClipReact').classList.toggle('on', s.clipReact);
       $('btnClipOnly').classList.toggle('on', s.clipOnly);
+      $('btnClipsOn').classList.toggle('on', !!s.clipsOn);
+      $('btnClipOnly').classList.toggle('hidden', !s.clipsOn);
       $('clipState').textContent = deck.clips.length ? '· ' + deck.clips.length + ' geladen' : '· keine geladen';
     }
     function clipTick(f, now) {

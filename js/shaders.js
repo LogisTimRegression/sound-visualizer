@@ -73,7 +73,7 @@ vec2 vidUV(vec2 p, float V){
 // Kamerafahrt im Takt: Zoom alle 32 Beats, Drehung alle 64, Schwenk, leichte Stroemung, Pumpen auf dem Beat
 vec2 vidCam(vec2 p){
   float b = uBeatT;
-  float z = 0.86 - 0.06 * sin(b * 0.19635) - 0.04 * uKick * uPulse;
+  float z = 0.86 - 0.06 * sin(b * 0.19635);
   float a = 0.05 * sin(b * 0.09817);
   vec2 pan = 0.07 * vec2(sin(b * 0.04909 + 1.0), cos(b * 0.07363));
   vec2 fl = 0.018 * vec2(sin(p.y * 3.0 + b * 0.3927), cos(p.x * 3.0 + b * 0.3272));

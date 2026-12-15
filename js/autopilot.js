@@ -51,9 +51,10 @@ window.SV = window.SV || {};
       const ar = f.arousal == null ? 0.5 : f.arousal;
       const sp = s.styleP || SV.theme.styleNeutral;
       // erkannter/gewaehlter Stil bestimmt die Gewichte, ohne Stil entscheidet die Energie
-      const weights = enabled.map(m => s.styleId
+      const weights = enabled.map(m => (s.styleId
         ? 0.01 + Math.pow(sp.modes[m.id] == null ? 0.5 : sp.modes[m.id], 2)
-        : 0.15 + (m.energetic ? ar : 1 - ar));
+        : 0.15 + (m.energetic ? ar : 1 - ar))
+        * (m.kind === 'clip' ? 3 * (s.clipShare == null ? 0.5 : s.clipShare) : 1));  // Clip-Anteil im Autopilot
       let r = Math.random() * weights.reduce((a, b) => a + b, 0);
       let pick = enabled[0];
       for (let i = 0; i < enabled.length; i++) { r -= weights[i]; if (r <= 0) { pick = enabled[i]; break; } }
@@ -91,7 +92,7 @@ window.SV = window.SV || {};
   /* Clip-Modi: nur mit geladenen Clips, unabhaengig vom Charakter. "Nur Clips" blendet alle anderen aus. */
   SV.modeAllowed = (m, s) => {
     if (!m || !SV.flags.modes[m.id]) return false;
-    const haveClips = SV.flags.clips !== false && (s.clipCount || 0) > 0;
+    const haveClips = SV.flags.clips !== false && !!s.clipsOn && (s.clipCount || 0) > 0;
     if (m.kind === 'clip') return haveClips;
     if (haveClips && s.clipOnly) return false;
     return s.character === 'mixed' || (s.character === 'geometric' ? m.kind === 'geo' : m.kind === 'org');

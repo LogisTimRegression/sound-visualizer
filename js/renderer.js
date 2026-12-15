@@ -79,6 +79,8 @@ window.SV = window.SV || {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN']);
       this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT']);
+      this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
+      this.pulseRaw = 0;
       this.beatT = 0;
       this.durF = 1;
       this.shape = { a: 0, b: 0, k: 0, next: 32, morphing: false };
@@ -220,7 +222,7 @@ window.SV = window.SV || {};
       const newBeat = f.beatCount !== this.lastBeat;
       if (newBeat) {
         this.lastBeat = f.beatCount;
-        this.pulse = 1;
+        this.pulseRaw = 1;
         const every = sp.flashEvery || 1;
         if (!strobe.active && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
         // kleine Explosion bei hartem Bass, je nach Stil haeufiger
@@ -237,7 +239,9 @@ window.SV = window.SV || {};
       // Psychedelik waechst mit der Energie der Musik, weich nachgezogen
       const tripTarget = Math.min(1, (s.trip || 0) + (sp.trip || 0) * (0.3 + 0.7 * (f.arousal || 0)) * (f.active ? 1 : 0.3));
       this.trip += (tripTarget - this.trip) * (1 - Math.exp(-dt / 2));
-      this.pulse *= Math.exp(-dt / (sp.pulseDecaySec || R.pulseDecaySec));
+      // Beat-Impuls mit weichem Anstieg (~70 ms) statt Sprung: kein Zucken
+      this.pulseRaw *= Math.exp(-dt / (sp.pulseDecaySec || R.pulseDecaySec));
+      this.pulse += (this.pulseRaw - this.pulse) * (1 - Math.exp(-dt / 0.07));
 
       // Audio-Einfluss glaetten: "fliessend" (lange Zeitkonstante) bis "direkt"
       const react = s.reactivity == null ? 0.3 : s.reactivity;
@@ -501,11 +505,14 @@ window.SV = window.SV || {};
       this.adaptT += dt;
       if (this.adaptT < 0.5) return;
       this.adaptT = 0;
-      if (this.ftAvg > 1 / 50) { this.scale = Math.max(0.3, this.scale * 0.85); this.goodFor = 0; }
-      else if (this.ftAvg < 1 / 57) {
-        this.goodFor += 0.5;
-        if (this.goodFor >= 3) { this.scale = Math.min(1, this.scale * 1.07); this.goodFor = 0; }
-      }
+      // selten und in kleinen Schritten, damit kein sichtbarer Sprung entsteht
+      if (this.ftAvg > 1 / 48) {
+        this.badFor = (this.badFor || 0) + 0.5; this.goodFor = 0;
+        if (this.badFor >= 1.5) { this.scale = Math.max(0.3, this.scale * 0.9); this.badFor = 0; }
+      } else if (this.ftAvg < 1 / 57) {
+        this.badFor = 0; this.goodFor += 0.5;
+        if (this.goodFor >= 8) { this.scale = Math.min(1, this.scale * 1.05); this.goodFor = 0; }
+      } else this.badFor = 0;
     }
 
     _quad(pr) {
@@ -533,8 +540,21 @@ window.SV = window.SV || {};
         gl.clear(gl.COLOR_BUFFER_BIT);
         return { tex, fb };
       };
-      if (this.tg) for (const t of [this.tg.scene, ...this.tg.hist]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
-      this.tg = { w: W, h: H, scene: make(), hist: [make(), make()] };
+      const old = this.tg;
+      const tg = { w: W, h: H, scene: make(), hist: [make(), make()] };
+      // Spuren in die neue Aufloesung uebernehmen, sonst springt das Bild bei der Anpassung
+      if (old) {
+        const pr = this.copyProg;
+        gl.useProgram(pr.p);
+        this._quad(pr);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, old.hist[this.hi].tex);
+        gl.uniform1i(pr.u.uTex, 0);
+        gl.uniform2f(pr.u.uRes, W, H);
+        gl.viewport(0, 0, W, H);
+        for (const t of tg.hist) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+        for (const t of [old.scene, ...old.hist]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+      }
+      this.tg = tg;
       this.hi = 0;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
