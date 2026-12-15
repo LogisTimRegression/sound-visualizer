@@ -5,6 +5,7 @@ SV.MODES = [
   // kind: 'org' = organisch, 'geo' = geometrisch (Schalter "Charakter" im Steuerpult)
   { id: 'river',  name: 'Fluss',         key: '1', kind: 'org', energetic: false, hint: 'Fließende Lichtströme' },
   { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
+  { id: 'prism',  name: 'Gegenlicht',    key: 'g', kind: 'org', energetic: false, hint: 'Prismen-Lichtfächer hinter Schattenformen' },
   { id: 'rays',   name: 'Lichtschein',   key: '3', kind: 'org', energetic: true,  hint: 'Weiche Strahlen durch Dunst' },
   { id: 'aurora', name: 'Polarlicht',    key: '4', kind: 'org', energetic: false, hint: 'Wehende Lichtvorhänge' },
   { id: 'fog',    name: 'Partynebel',    key: 'r', kind: 'org', energetic: false, hint: 'Farbig beleuchteter, treibender Nebel' },
@@ -20,7 +21,6 @@ SV.MODES = [
   { id: 'pulse',  name: 'Beat-Puls',     key: '8', kind: 'geo', energetic: true,  hint: 'Ringe und Blitze auf den Beat' },
   { id: 'shapes', name: 'Formen',        key: '9', kind: 'geo', energetic: true,  hint: 'Rotierende Polygone, Bass pumpt' },
   { id: 'beams',  name: 'Laserstrahlen', key: '0', kind: 'geo', energetic: true,  hint: 'Strahlen je Frequenzband' },
-  { id: 'prism',  name: 'Gegenlicht',    key: 'g', kind: 'org', energetic: false, hint: 'Prismen-Lichtfächer hinter Schattenformen' },
   // kind 'clip': eigene Videoclips als Basis, nur sichtbar, wenn Clips geladen sind
   { id: 'cliprays', name: 'Clip: Gegenlicht', key: 'h', kind: 'clip', energetic: true,  hint: 'Helle Stellen strahlen, Dunkles wirft Schatten' },
   { id: 'clipmap',  name: 'Clip: Farbwandel', key: 'j', kind: 'clip', energetic: false, hint: 'Clip in Stimmungsfarben, Nebeltextur, Konturen' },
