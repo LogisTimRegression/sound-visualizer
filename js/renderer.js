@@ -78,7 +78,8 @@ window.SV = window.SV || {};
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN']);
-      this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT']);
+      this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT',
+        'uBg', 'uVid0', 'uVid1', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2']);
       this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
       this.pulseRaw = 0;
       this.beatT = 0;
@@ -389,6 +390,20 @@ window.SV = window.SV || {};
       gl.uniform3fv(pr.u.uStrobeCol, this.strobeCol);
       gl.uniform1f(pr.u.uRain, SV.flags.rainLayer === false ? 0 : (s.rain || 0));
       gl.uniform1f(pr.u.uRainT, this.rainT);
+      // Clip als Hintergrund unter jedem Modus
+      const bg = this.bgOn && this.vid ? s.clipBg : 0;
+      gl.uniform1f(pr.u.uBg, bg);
+      gl.uniform1f(pr.u.uBeatT, this.beatT * 0.7);  // Hintergrund bewegt sich langsamer: Tiefe
+      gl.uniform1f(pr.u.uTime, this.t);
+      gl.uniform3fv(pr.u.uC0, this.pal[0]); gl.uniform3fv(pr.u.uC1, this.pal[1]); gl.uniform3fv(pr.u.uC2, this.pal[2]);
+      gl.uniform1i(pr.u.uVid0, 2); gl.uniform1i(pr.u.uVid1, 3);
+      if (bg > 0) {
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.vid.a.tex);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.vid.b.tex);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform2f(pr.u.uVidAsp, this.vid.a.asp, this.vid.b.asp);
+        gl.uniform1f(pr.u.uVidMix, this.vid.mix);
+      } else { gl.uniform2f(pr.u.uVidAsp, 1.7778, 1.7778); gl.uniform1f(pr.u.uVidMix, 0); }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
@@ -464,7 +479,8 @@ window.SV = window.SV || {};
       this.vid = null;
       if (!this.clips) return;
       const isClip = id => { const m = SV.MODES.find(x => x.id === id); return !!m && m.kind === 'clip'; };
-      const need = isClip(this.cur) || (this.fade < 1 && isClip(this.prev));
+      this.bgOn = SV.flags.clips !== false && (s.clipBg || 0) > 0.001 && (s.clipCount || 0) > 0;
+      const need = this.bgOn || isClip(this.cur) || (this.fade < 1 && isClip(this.prev));
       this.clips.update(s, f, dt, need);
       const sl = this.clips.slots();
       const gl = this.gl;
