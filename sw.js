@@ -1,5 +1,5 @@
 /* Offline-Cache: App-Dateien werden beim ersten Laden gespeichert. Version erhoehen, wenn sich Dateien aendern. */
-const CACHE = 'sv-v6';
+const CACHE = 'sv-v7';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/flags.js', 'js/theme.js', 'js/safety.js', 'js/audio.js',
   'js/shaders.js', 'js/clips.js', 'js/renderer.js', 'js/autopilot.js', 'js/style.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => {
@@ -13,7 +13,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).then(r => {
+    // no-cache: immer beim Server nachfragen, sonst liefert der HTTP-Cache bis zu 10 min alte Dateien
+    fetch(e.request, { cache: 'no-cache' }).then(r => {
       const copy = r.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return r;
