@@ -11,8 +11,34 @@
   const params = new URLSearchParams(location.search);
   const view = params.get('view');
 
+  /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
+     (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
+  const BUILD = '9';
+  const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
+  const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
+  const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
+  const stale = pageBuild !== BUILD || scriptBuilds.some(b => b !== BUILD) || Object.values(parts).some(v => !v);
+  async function purge() {
+    try {
+      if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    } catch (e) { /* weiter */ }
+  }
+  if (stale) {
+    console.warn('Sound Visualizer: Mischstand', { BUILD, pageBuild, scriptBuilds, parts });
+    if (!sessionStorage.getItem('sv-purged')) {
+      sessionStorage.setItem('sv-purged', '1');
+      purge().then(() => location.reload());
+      return;
+    }
+    const b = $('staleBanner');
+    b.textContent = 'Alter Stand im Browser-Cache (Seite ' + pageBuild + ', App ' + BUILD + '). Bitte Strg+Umschalt+R drücken.';
+    b.classList.remove('hidden');
+  } else {
+    sessionStorage.removeItem('sv-purged');
+  }
   if (F.offlineCache && 'serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
 
   const emptyFeatures = () => ({
@@ -119,6 +145,7 @@
     const bus = solo ? null : new SV.Bus('sv-bus');
     const panel = $('panel');
     panel.classList.remove('hidden');
+    $('build').textContent = 'Version ' + BUILD;
     const changed = () => saveState(s);
     let outAliveAt = 0, outFps = 0;
 
@@ -391,7 +418,10 @@
     function nextClip(manual) {
       if (!deck || deck.clips.length < 2) return;
       const i = deck.clips.findIndex(c => c.key === s.clipKey);
-      s.clipKey = deck.clips[(i + 1) % deck.clips.length].key;
+      for (let j = 1; j <= deck.clips.length; j++) {
+        const c = deck.clips[(i + j) % deck.clips.length];
+        if (!c.failed) { s.clipKey = c.key; break; }
+      }
       clipBeats = 0; clipSince = performance.now();
       if (manual) refresh();
       else refreshClips();
@@ -469,13 +499,27 @@
           } catch (e) { if (e.name !== 'AbortError') setStatus('Ordner: ' + e.message, 'err'); }
         });
         $('lblClips').classList.remove('primary');
+      } else if ('webkitdirectory' in document.createElement('input') && !/iPad|iPhone/.test(navigator.userAgent)) {
+        // Firefox: Ordner waehlen geht, merken nicht (nach Neuladen erneut waehlen)
+        $('lblClipDir').classList.remove('hidden');
+        $('inClipDir').addEventListener('change', e => {
+          const files = [...e.target.files].filter(f => /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name));
+          files.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+          if (files.length) addClips(files); else setStatus('Keine Videos im Ordner', 'err');
+          e.target.value = '';
+        });
       } else {
         $('lblClips').classList.add('primary');
       }
+      // Clip, den dieser Browser nicht abspielen kann (z. B. HEVC ohne Hardware-Dekodierung)
+      deck.onError(c => {
+        setStatus('„' + c.name + '“ kann dieser Browser nicht abspielen (Format). Chrome/Edge oder H.264 nutzen.', 'err');
+        if (s.clipKey === c.key) nextClip(true);
+      });
       $('inClips').addEventListener('change', e => { addClips([...e.target.files]); e.target.value = ''; });
       SV.attachDrop(document.body, addClips);
       const sel = $('selClipBars');
-      for (const n of T.clips.switchBars) { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); }
+      for (const n of (T.clips && T.clips.switchBars) || [8, 16, 32, 64]) { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); }
       sel.value = String(s.clipBars);
       sel.addEventListener('change', () => { s.clipBars = parseInt(sel.value, 10); changed(); });
       $('btnClipAuto').addEventListener('click', () => { s.clipAuto = !s.clipAuto; clipBeats = 0; clipSince = performance.now(); refresh(); changed(); });
