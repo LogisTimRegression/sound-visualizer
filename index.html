@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="9">
+<meta name="sv-build" content="10">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 
@@ -124,10 +124,26 @@
         <label class="inline">alle <select id="selClipBars"></select> Takte</label>
         <button id="btnClipNext" class="btn">Nächster</button>
       </div>
+      <label class="slider">Clip-Übergang <output id="oClipFade"></output>
+        <input id="inClipFade" type="range" min="0.5" max="15" step="0.5"></label>
       <label class="slider">Abspieltempo <output id="oClipSpeed"></output>
         <input id="inClipSpeed" type="range" min="0.25" max="2" step="0.05"></label>
       <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
       <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
+    </section>
+
+    <!-- Sog: Ebenen und Zufall -->
+    <section class="card" id="secFlow">
+      <h2>Sog</h2>
+      <label class="slider">Regenscheibe <output id="oRain"></output>
+        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Partikel <output id="oParts"></output>
+        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Zufall (berechenbar … überraschend) <output id="oChaos"></output>
+        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
+        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
+      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
     </section>
 
     <!-- Farbe -->
@@ -167,15 +183,15 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G Modus · H J K N Clip-Modi · V nächster Clip · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=9"></script>
-<script src="js/theme.js?v=9"></script>
-<script src="js/safety.js?v=9"></script>
-<script src="js/audio.js?v=9"></script>
-<script src="js/shaders.js?v=9"></script>
-<script src="js/clips.js?v=9"></script>
-<script src="js/renderer.js?v=9"></script>
-<script src="js/autopilot.js?v=9"></script>
-<script src="js/style.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/flags.js?v=10"></script>
+<script src="js/theme.js?v=10"></script>
+<script src="js/safety.js?v=10"></script>
+<script src="js/audio.js?v=10"></script>
+<script src="js/shaders.js?v=10"></script>
+<script src="js/clips.js?v=10"></script>
+<script src="js/renderer.js?v=10"></script>
+<script src="js/autopilot.js?v=10"></script>
+<script src="js/style.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>

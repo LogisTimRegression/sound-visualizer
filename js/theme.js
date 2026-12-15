@@ -43,6 +43,7 @@ SV.theme = {
     maxRenderPixels: 1280 * 720, // interne Renderaufloesung hoechstens so gross, dann linear hochskaliert
     startScale: 0.75,        // Startwert der adaptiven Aufloesung (passt sich an, um 60 fps zu halten)
     strobeColor: '#ffffff',
+    prismShapes: 6,          // Gegenlicht: Anzahl Schattenformen (Finger, Aeste, Kugeln, Halme, Ring, Welle)
     burstMinGapSec: 1.2,     // Explosionen hoechstens alle 1,2 s
     contrastBars: 8,         // Kontrast-Moment nach einem Drop (Takte)
     transitions: ['blend', 'dissolve', 'radial', 'zoom']  // Uebergangsarten: Blende, Aufloesen, Kreis, Sog
@@ -111,7 +112,7 @@ SV.theme = {
 
   // Eigene Videoclips
   clips: {
-    fadeSec: 2.5,      // Ueberblendung beim Clip-Wechsel
+    fadeSec: 4,        // Ueberblendung beim Clip-Wechsel (Startwert, Regler im Steuerpult)
     rateMin: 0.8,      // "Tempo folgt Musik": Abspieltempo bei ruhiger Musik (Faktor)
     rateMax: 1.25,     // ... bei energischer Musik
     switchBars: [8, 16, 32, 64] // Auswahl "Clip wechseln alle n Takte"
@@ -135,6 +136,11 @@ SV.theme = {
     reactivity: 0.3,   // 0 = fliessend (stark geglaettet), 1 = direkt auf jeden Schlag
     trip: 0,           // Psychedelik-Regler, wird zum Stilwert addiert
     motion: 1.0,       // Bewegungs-Regler: skaliert Wiegen, Pumpen, Explosionen
+    rain: 0,           // Ebene Regenscheibe 0..1
+    particles: 0.35,   // Ebene Partikel 0..1
+    chaos: 0.4,        // Zufall: 0 = berechenbar, 1 = ueberraschend
+    transSpeed: 1.0,   // Uebergangstempo (Faktor, groesser = schneller)
+    clipFadeSec: 4,    // Ueberblendung zwischen Clips
     clipAuto: true,    // Clips im Autopilot wechseln
     clipBars: 16,
     clipOnly: false,   // nur Clip-Modi, sobald Clips geladen sind

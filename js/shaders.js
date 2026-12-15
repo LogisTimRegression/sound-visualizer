@@ -40,6 +40,8 @@ uniform vec2 uBurstPos;
 uniform sampler2D uVid0, uVid1;
 uniform vec2 uVidAsp;
 uniform float uVidMix;
+uniform float uBeatT;   // fortlaufende Beat-Zeit (Beats), fuer Bewegungen im Takt
+uniform vec3 uShape;    // Gegenlicht: Form a, Form b, Morph-Anteil
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -61,20 +63,34 @@ vec3 hueRot(vec3 c, float a){
 }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
-// Clip-Koordinaten: Querformat fuellt das Bild (Rand beschnitten), Hochformat fuellt die Hoehe und wird seitlich gespiegelt angesetzt
+// Clip-Koordinaten: Querformat fuellt das Bild, Hochformat fuellt die Hoehe; Raender gespiegelt (kein Verschmieren bei Kamerafahrt)
 vec2 vidUV(vec2 p, float V){
-  if (V < 0.95) {
-    vec2 uv = vec2(p.x / V, p.y) + 0.5;
-    uv.x = 1.0 - abs(mod(uv.x, 2.0) - 1.0);
-    return uv;
-  }
-  float h = max(1.0, (uRes.x / uRes.y) / V);
-  return vec2(p.x / (V * h), p.y / h) + 0.5;
+  vec2 uv;
+  if (V < 0.95) uv = vec2(p.x / V, p.y) + 0.5;
+  else { float h = max(1.0, (uRes.x / uRes.y) / V); uv = vec2(p.x / (V * h), p.y / h) + 0.5; }
+  return 1.0 - abs(mod(uv, 2.0) - 1.0);
 }
+// Kamerafahrt im Takt: Zoom alle 32 Beats, Drehung alle 64, Schwenk, leichte Stroemung, Pumpen auf dem Beat
+vec2 vidCam(vec2 p){
+  float b = uBeatT;
+  float z = 0.86 - 0.06 * sin(b * 0.19635) - 0.04 * uKick * uPulse;
+  float a = 0.05 * sin(b * 0.09817);
+  vec2 pan = 0.07 * vec2(sin(b * 0.04909 + 1.0), cos(b * 0.07363));
+  vec2 fl = 0.018 * vec2(sin(p.y * 3.0 + b * 0.3927), cos(p.x * 3.0 + b * 0.3272));
+  return rot(a) * (p * z) + pan + fl;
+}
+// Clip-Wechsel: der neue Clip fliesst entlang organischer Kanten ein, helle Stellen zuerst, mit leichter Verfluessigung
 vec3 vid(vec2 p){
-  vec3 a = texture2D(uVid0, vidUV(p, uVidAsp.x)).rgb;
-  if (uVidMix > 0.001) a = mix(a, texture2D(uVid1, vidUV(p, uVidAsp.y)).rgb, uVidMix);
-  return a;
+  vec2 q = vidCam(p);
+  if (uVidMix < 0.001) return texture2D(uVid0, vidUV(q, uVidAsp.x)).rgb;
+  float k = uVidMix;
+  float wob = k * (1.0 - k) * 4.0;
+  vec2 w = (vec2(vnoise(p * 2.5 + uTime * 0.2), vnoise(p * 2.5 - uTime * 0.17 + 7.0)) - 0.5) * 0.14 * wob;
+  vec3 a = texture2D(uVid0, vidUV(q + w, uVidAsp.x)).rgb;
+  vec3 c = texture2D(uVid1, vidUV(q - w, uVidAsp.y)).rgb;
+  float n = 0.55 * vnoise(p * 1.7 + uTime * 0.05) + 0.25 * vnoise(p * 4.3 - uTime * 0.08) + 0.2 * (1.0 - luma(a));
+  float m = smoothstep(n - 0.2, n + 0.2, k * 1.4 - 0.2);
+  return mix(a, c, m);
 }
 vec3 spectrum(float x){ return 0.5 + 0.5 * cos(6.2831853 * (x + vec3(0.0, 0.33, 0.67))); }
 vec3 pal(float t){
@@ -159,6 +175,10 @@ SV.FEEDBACK_SHADER = `
 uniform sampler2D uScene, uHist;
 uniform vec2 uRes;
 uniform float uFb, uZoom, uRot, uHue, uTime, uDrift;
+uniform vec4 uP[16];   // Partikel: x, y, Alter 0..1, Groesse
+uniform vec3 uPC[16];  // Partikelfarbe (schon mit Staerke multipliziert)
+uniform float uPN;
+float h1(float n){ return fract(sin(n) * 43758.5453); }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
 void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
@@ -173,7 +193,29 @@ void main(){
   if (uHue > 0.0001) h = hueRot(h, uHue);
   h = max(h * uFb - 1.5 / 255.0, 0.0);
   vec3 sc = texture2D(uScene, uv).rgb;
-  gl_FragColor = vec4(max(sc, h), 1.0);
+  vec3 col = max(sc, h);
+  // Partikel: Kern, sich ausbreitender Ring, Funkenkranz (laufen mit in die Spuren)
+  vec2 p = (uv - 0.5) * vec2(asp, 1.0);
+  for (int i = 0; i < 16; i++) {
+    if (float(i) >= uPN) break;
+    vec4 q = uP[i];
+    float age = q.z;
+    vec2 d = p - q.xy;
+    float r = length(d);
+    float R = q.w * (1.0 - (1.0 - age) * (1.0 - age));
+    float fade = (1.0 - age) * smoothstep(0.0, 0.06, age);
+    // weicher Ring, leuchtender Kern, ein Kranz kleiner Lichtpunkte, die nach aussen treiben
+    float ring = exp(-pow((r - R) * (30.0 - 12.0 * age), 2.0)) * fade * 0.35;
+    float core = exp(-r * 28.0) * fade * fade * 0.9;
+    float ang = atan(d.y, d.x) + 3.1416;
+    float N = 9.0;
+    float seg = floor(ang / 6.2832 * N);
+    float ca = (seg + 0.5) / N * 6.2832 + (h1(seg + float(i) * 7.0) - 0.5) * 0.4;
+    vec2 dp = q.xy + vec2(cos(ca + 3.1416), sin(ca + 3.1416)) * R * (1.1 + 0.4 * h1(seg * 3.1 + float(i)));
+    float dot1 = step(0.35, h1(seg + float(i) * 13.0)) * exp(-length(p - dp) * 140.0) * fade;
+    col += uPC[i] * (ring + core + dot1 * 0.8);
+  }
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
@@ -181,10 +223,61 @@ void main(){
 SV.PRESENT_SHADER = `
 uniform sampler2D uTex;
 uniform vec2 uRes;
-uniform float uIntensity, uStrobe, uMaxLum;
+uniform float uIntensity, uStrobe, uMaxLum, uRain, uRainT;
 uniform vec3 uStrobeCol;
+float h21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+// Laufende Tropfen: je Spalte ein Tropfen, der stockend herunterrennt und eine Spur kleiner Troepfchen hinterlaesst
+vec3 runDrops(vec2 uv, float t, float scale){
+  vec2 g = uv * scale * vec2(uRes.x / uRes.y, 1.0);
+  g.y += h21(vec2(floor(g.x), 7.1)) * 7.0;   // Spalten gegeneinander versetzt
+  vec2 cell = vec2(1.0, 2.0);
+  vec2 id = floor(g / cell);
+  vec2 st = fract(g / cell) - 0.5;
+  float n = h21(id);
+  float sp = 0.25 + 0.75 * h21(id + 3.1);           // manche rennen schneller
+  float ph = fract(t * 0.12 * sp + n);
+  float y = ph - sin(ph * 6.2832 * 3.0) / (6.2832 * 3.0);   // stockend: halten, rutschen
+  vec2 c = vec2((n - 0.5) * 0.6 + 0.05 * sin(ph * 25.0 + n * 9.0) * (1.0 - ph), 0.45 - y * 0.9);
+  vec2 d = (st - c) * vec2(1.0, 0.8);
+  float rr = 0.05 + 0.035 * h21(id + 5.3);
+  float drop = 1.0 - smoothstep(rr * 0.75, rr, length(d));
+  // Spur oberhalb
+  float above = smoothstep(-0.02, 0.02, st.y - c.y) * smoothstep(0.5, 0.0, st.y - c.y);
+  vec2 ts = vec2(st.x - c.x, fract((st.y) * 8.0) - 0.5);
+  float trail = (1.0 - smoothstep(0.02, 0.035, length(ts * vec2(1.0, 0.25)))) * above * (1.0 - ph * 0.5);
+  vec2 nrm = d * drop * 6.0 + ts * vec2(1.0, 0.25) * trail * 2.0;
+  return vec3(nrm, max(drop, trail * 0.7));
+}
+// Stehende Troepfchen, die langsam kommen und gehen
+vec3 staticDrops(vec2 uv, float t){
+  vec2 g = uv * 32.0 * vec2(uRes.x / uRes.y, 1.0);
+  vec2 id = floor(g);
+  vec2 st = fract(g) - 0.5;
+  float n = h21(id);
+  vec2 c = (vec2(n, h21(id + 1.7)) - 0.5) * 0.7;
+  float life = 0.5 + 0.5 * sin(t * (0.2 + n * 0.5) + n * 6.2832);
+  float r = 0.18 * smoothstep(0.6, 1.0, life) * step(0.55, n);
+  float m = r > 0.001 ? 1.0 - smoothstep(r * 0.6, r, length(st - c)) : 0.0;
+  return vec3((st - c) * m * 3.0, m);
+}
 void main(){
-  vec3 col = texture2D(uTex, gl_FragCoord.xy / uRes).rgb * uIntensity;
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 col;
+  if (uRain > 0.001) {
+    vec3 d1 = runDrops(uv, uRainT, 3.0);
+    vec3 d2 = runDrops(uv * 1.7 + 0.31, uRainT * 1.1, 3.0);
+    vec3 d3 = staticDrops(uv, uRainT);
+    vec2 n = (d1.xy + d2.xy * 0.7 + d3.xy) * uRain;
+    float m = clamp(d1.z + d2.z + d3.z, 0.0, 1.0) * uRain;
+    // Scheibe leicht beschlagen: ausserhalb der Tropfen weich und etwas dunkler, in den Tropfen klar und gebrochen
+    vec2 px = 2.5 / uRes * uRain;
+    vec3 blur = (texture2D(uTex, uv + px).rgb + texture2D(uTex, uv - px).rgb + texture2D(uTex, uv + vec2(px.x, -px.y)).rgb + texture2D(uTex, uv + vec2(-px.x, px.y)).rgb) * 0.25;
+    vec3 clear = texture2D(uTex, uv - n * 0.06).rgb;
+    col = mix(blur * (1.0 - 0.25 * uRain), clear * 1.15 + 0.04 * m, m);
+  } else {
+    col = texture2D(uTex, uv).rgb;
+  }
+  col *= uIntensity;
   col = mix(col, uStrobeCol * uIntensity, uStrobe);
   gl_FragColor = vec4(min(col, vec3(uMaxLum)), 1.0);
 }
@@ -194,20 +287,61 @@ SV.SHADERS = {
   // Vorbild: Hand vor einem Scheinwerfer, Regenbogen-Strahlen faechern zwischen den Fingern auf
   prism: `
 float segD(vec2 q, vec2 a, vec2 b){ vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-// Abstand zur Schattenform: Handflaeche mit fuenf schwankenden Fingern/Halmen plus eine treibende Form
-float occD(vec2 q){
-  float t = uTime * 0.25;
-  vec2 base = vec2(0.04 * sin(t * 0.5), -0.42 + 0.03 * sin(t * 0.3));
-  float d = length((q - base) * vec2(1.0, 0.85)) - 0.2;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i) - 2.0;
-    float ang = fi * 0.36 + 0.1 * sin(t * (0.6 + 0.13 * fi) + fi) * (0.4 + uSway) + 0.05 * uMid * sin(uTime + fi);
-    float len = 0.62 + 0.1 * cos(fi * 1.1) + 0.04 * sin(t + fi);
-    vec2 root = base + vec2(fi * 0.06, 0.08);
-    d = min(d, segD(q, root, root + len * vec2(sin(ang), cos(ang))) - (0.05 - 0.007 * abs(fi)));
+// Schattenformen, alle 8 Takte morphend: 0 Hand/Finger, 1 Aeste, 2 Kugeln, 3 Halme, 4 Ring mit Luecken, 5 Wellenband
+float shapeD(vec2 q, float id){
+  float t = uTime * 0.25, bt = uBeatT;
+  float d = 9.0;
+  if (id < 0.5) {
+    vec2 base = vec2(0.04 * sin(t * 0.5), -0.42 + 0.03 * sin(bt * 0.3927));
+    d = length((q - base) * vec2(1.0, 0.85)) - 0.2;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i) - 2.0;
+      float ang = fi * 0.36 + 0.1 * sin(bt * 0.19635 * (1.0 + 0.13 * fi) + fi) * (0.4 + uSway) + 0.05 * uMid * sin(uTime + fi);
+      vec2 root = base + vec2(fi * 0.06, 0.08);
+      d = min(d, segD(q, root, root + (0.62 + 0.1 * cos(fi * 1.1)) * vec2(sin(ang), cos(ang))) - (0.05 - 0.007 * abs(fi)));
+    }
+  } else if (id < 1.5) {
+    vec2 r0 = vec2(0.0, -0.75);
+    vec2 r1 = r0 + vec2(0.05 * sin(bt * 0.0982), 0.5);
+    d = segD(q, r0, r1) - 0.05;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float sgn = mod(fi, 2.0) < 0.5 ? -1.0 : 1.0;
+      float ang = sgn * (0.5 + 0.15 * fi) + 0.08 * sin(bt * 0.19635 + fi);
+      vec2 a = mix(r0, r1, 0.45 + 0.15 * fi);
+      vec2 b = a + (0.35 + 0.08 * fi) * vec2(sin(ang), cos(ang));
+      d = min(d, segD(q, a, b) - 0.025);
+      vec2 c = b + 0.18 * vec2(sin(ang + sgn * 0.6), cos(ang + sgn * 0.6));
+      d = min(d, segD(q, b, c) - 0.013);
+    }
+  } else if (id < 2.5) {
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      vec2 c = vec2(0.75 * sin(t * (0.21 + 0.05 * fi) + fi * 1.7), 0.4 * sin(t * (0.17 + 0.04 * fi) + fi * 2.9));
+      d = min(d, length(q - c) - (0.06 + 0.05 * hash(vec2(fi, 3.0)) + 0.03 * uPulse));
+    }
+  } else if (id < 3.5) {
+    for (int i = 0; i < 7; i++) {
+      float fi = float(i) - 3.0;
+      float x0 = fi * 0.23;
+      float sw = 0.12 * sin(bt * 0.19635 + fi * 0.8) * (0.5 + uSway);
+      d = min(d, segD(q, vec2(x0, -0.8), vec2(x0 + sw, 0.05 + 0.15 * sin(fi * 2.3))) - 0.02);
+    }
+  } else if (id < 4.5) {
+    float r = length(q), a = atan(q.y, q.x) + bt * 0.0491;
+    // Ring mit fuenf Luecken, durch die das Licht faechert
+    float seg = abs(fract(a * 5.0 / 6.2832 + 0.3 * sin(bt * 0.0982)) - 0.5) * 6.2832 / 5.0 * r;
+    d = max(abs(r - 0.32 - 0.03 * uBass) - 0.05, 0.05 - seg);
+    d = min(d, length(q) - 0.12);
+  } else {
+    float y = -0.15 + 0.12 * sin(q.x * 3.0 + bt * 0.3927) + 0.05 * sin(q.x * 7.0 - t);
+    d = abs(q.y - y) - 0.06 - 0.03 * sin(q.x * 5.0 + bt * 0.19635);
   }
-  vec2 bc = vec2(0.8 * sin(t * 0.21), 0.3 + 0.25 * cos(t * 0.17));
-  d = min(d, length((q - bc) * vec2(1.0, 1.5)) - 0.05 - 0.02 * sin(t));
+  return d;
+}
+float occD(vec2 q){
+  float d = shapeD(q, uShape.x);
+  if (uShape.z > 0.001) d = mix(d, shapeD(q, uShape.y), smoothstep(0.0, 1.0, uShape.z));
   return d;
 }
 float occ(vec2 q){ return smoothstep(0.01, -0.01, occD(q)); }

@@ -97,9 +97,13 @@ window.SV = window.SV || {};
         this.prev = this.cur;
         this.cur = want;
         this.mix = this.prev ? 1 : 0;
+        // Dauer: Regler, je nach Zufall mal kuerzer, mal laenger
+        const ch = s.chaos == null ? 0.4 : s.chaos;
+        let g = 0; for (let i = 0; i < 4; i++) g += Math.random();
+        this.fadeDur = (s.clipFadeSec || C.fadeSec || 4) * Math.exp((g - 2) / 0.58 * ch * 0.5);
       }
       if (this.mix > 0) {
-        this.mix = Math.max(0, this.mix - dt / (C.fadeSec || 2));
+        this.mix = Math.max(0, this.mix - dt / (this.fadeDur || C.fadeSec || 4));
         if (this.mix === 0 && this.prev) { this._release(this.prev); this.prev = null; }
       }
       for (const c of [this.cur, this.prev]) {

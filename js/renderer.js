@@ -41,6 +41,10 @@ window.SV = window.SV || {};
     return hslToRgb(hsl);
   };
   const TRANS = { blend: 0, dissolve: 1, radial: 2, zoom: 3 };
+  // Zufallsfaktor fuer Dauern: chaos 0 = immer 1, chaos 1 = etwa x0,3 bis x3
+  const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return (u - 2) / 0.58; };
+  const jitter = chaos => Math.exp(gauss() * chaos * 0.6);
+  const MAXP = 16;
   const ZERO16 = new Array(16).fill(0);
   const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -73,8 +77,15 @@ window.SV = window.SV || {};
       this.precision = hp && hp.precision > 0 ? 'highp' : 'mediump';
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
-      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift']);
-      this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol']);
+      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN']);
+      this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT']);
+      this.beatT = 0;
+      this.durF = 1;
+      this.shape = { a: 0, b: 0, k: 0, next: 32, morphing: false };
+      this.parts = [];
+      this.partBuf = new Float32Array(MAXP * 4);
+      this.partCol = new Float32Array(MAXP * 3);
+      this.rainT = 0;
       this.transType = 0;
       this.transSeed = 0;
       const buf = gl.createBuffer();
@@ -118,7 +129,7 @@ window.SV = window.SV || {};
       const names = ['uRes', 'uTime', 'uBass', 'uLowMid', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uFlash', 'uPhase', 'uBeat',
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
         'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
-        'uVid0', 'uVid1', 'uVidAsp', 'uVidMix'];
+        'uVid0', 'uVid1', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -271,6 +282,14 @@ window.SV = window.SV || {};
       // Bewegungstempo folgt nur dem langsam geglaetteten Pegel: kein Ruckeln bei jedem Schlag
       this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.6 + 0.7 * this.sm.slow);
 
+      // Beat-Zeit: laeuft im Tempo der Musik weiter (ohne Musik ruhig mit 0,5 Beats/s), Bewegungen haengen daran
+      const chaos = s.chaos == null ? 0.4 : s.chaos;
+      const bps = !idle && (f.bpmConf > 0.2 || f.bpmLocked) ? (f.bpm || 120) / 60 : 0.5;
+      this.beatT += dt * bps * Math.min(2, s.speed || 1);
+      this._shapes(dt, bps, chaos, newBeat);
+      this._particles(dt, s, f, newBeat, chaos);
+      this.rainT += dt * (0.6 + 0.4 * this.sm.slow) * Math.min(2, s.speed || 1);
+
       // Moduswechsel als DJ-Uebergang: Typ je Stil, Dauer in Beats (bei sicherem Tempo) oder Sekunden
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
       if (this.cur === null) this.cur = mode;
@@ -282,11 +301,13 @@ window.SV = window.SV || {};
         const types = sp.transitions || R.transitions;
         this.transType = TRANS[types[Math.floor(Math.random() * types.length)]] || 0;
         this.transSeed = Math.random() * 50;
+        // Dauer: Regler "Uebergangstempo" und, je nach Zufall, mal kuerzer, mal laenger
+        this.durF = jitter(chaos) / Math.max(0.1, s.transSpeed || 1);
       }
       if (this.fade < 1) {
         const beatBased = sp.transitionBeats && !idle && (f.bpmConf > 0.3 || f.bpmLocked);
         const rate = beatBased ? (f.bpm / 60) / sp.transitionBeats : 1 / (sp.modeFadeSec || R.modeFadeSec);
-        this.fade = Math.min(1, this.fade + dt * rate);
+        this.fade = Math.min(1, this.fade + dt * rate / this.durF);
       }
 
       // Feedback: Spuren, Sog, Farbdrift. Kick zieht den Sog kurz an.
@@ -343,6 +364,9 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uHue, hueA);
       gl.uniform1f(pr.u.uTime, this.t);
       gl.uniform1f(pr.u.uDrift, (sp.sway || 0) * motion + this.trip);
+      gl.uniform4fv(pr.u.uP, this.partBuf);
+      gl.uniform3fv(pr.u.uPC, this.partCol);
+      gl.uniform1f(pr.u.uPN, this.parts.length);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
 
@@ -359,7 +383,76 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uStrobe, strobeVal);
       gl.uniform1f(pr.u.uMaxLum, L.maxBrightness);
       gl.uniform3fv(pr.u.uStrobeCol, this.strobeCol);
+      gl.uniform1f(pr.u.uRain, SV.flags.rainLayer === false ? 0 : (s.rain || 0));
+      gl.uniform1f(pr.u.uRainT, this.rainT);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    /* Gegenlicht: Schattenform wechselt alle paar Takte und morpht ueber zwei Takte in die naechste */
+    _shapes(dt, bps, chaos, newBeat) {
+      const sh = this.shape, N = SV.theme.render.prismShapes || 6;
+      if (sh.morphing) {
+        sh.k = Math.min(1, sh.k + dt * bps / 8);
+        if (sh.k >= 1) { sh.a = sh.b; sh.k = 0; sh.morphing = false; }
+      } else if (this.beatT >= sh.next) {
+        sh.b = (sh.a + 1 + Math.floor(Math.random() * (N - 1))) % N;
+        sh.morphing = true;
+        // berechenbar: alle 8 Takte; mit Zufall auch nach 4 oder 16
+        const r = Math.random();
+        const bars = r < chaos * 0.3 ? 4 : r > 1 - chaos * 0.3 ? 16 : 8;
+        sh.next = this.beatT + 8 + bars * 4;
+      }
+    }
+
+    /* Partikel: tauchen teils auf dem Beat (erwartbar), teils zufaellig auf (Ueberraschung), breiten sich aus,
+       manche saeen beim Verblassen neue in der Naehe */
+    _particles(dt, s, f, newBeat, chaos) {
+      const amt = SV.flags.particleLayer === false ? 0 : (s.particles || 0);
+      const P = this.parts;
+      const asp = this.canvas.width / Math.max(1, this.canvas.height);
+      const spawn = (x, y, gen) => {
+        if (P.length >= MAXP) return;
+        const c = this.pal[1 + Math.floor(Math.random() * 2)];
+        const w = Math.random() < 0.3 ? [1, 1, 1] : c;
+        P.push({ x, y, age: 0, life: 2.5 + Math.random() * 5 * (1 - 0.4 * this.react), size: 0.15 + Math.random() * 0.45 * (gen ? 0.6 : 1),
+          col: [w[0] * 0.8 + 0.2, w[1] * 0.8 + 0.2, w[2] * 0.8 + 0.2], gen, seeded: false, vx: (Math.random() - 0.5) * 0.03, vy: (Math.random() - 0.5) * 0.03 });
+      };
+      const rnd = () => [(Math.random() - 0.5) * asp * 0.9, (Math.random() - 0.5) * 0.85];
+      if (amt > 0) {
+        // Beat: jeder 4. Schlag setzt einen Punkt auf einem ruhigen Kreis (berechenbar)
+        if (newBeat && f.beatCount % 4 === 0 && Math.random() < amt * (1 - chaos * 0.6)) {
+          const a = this.beatT * 0.39;
+          spawn(Math.cos(a) * 0.45 * asp * 0.5, Math.sin(a) * 0.3, 0);
+        }
+        // Zufall: Poisson-Ereignisse, dichter bei Energie, manchmal ganze Schauer
+        const rate = amt * (0.15 + 0.9 * chaos) * (0.4 + (f.level || 0));
+        if (Math.random() < rate * dt) {
+          const [x, y] = rnd();
+          spawn(x, y, 0);
+          if (Math.random() < chaos * 0.25) for (let i = 0; i < 3; i++) { const [a, b] = rnd(); spawn(x * 0.5 + a * 0.3, y * 0.5 + b * 0.3, 1); }
+        }
+      }
+      for (let i = P.length - 1; i >= 0; i--) {
+        const q = P[i];
+        q.age += dt / q.life;
+        q.x += q.vx * dt; q.y += q.vy * dt;
+        if (!q.seeded && q.age > 0.45 && q.gen < 2 && Math.random() < 0.2 + chaos * 0.4) {
+          q.seeded = true;
+          const n = 1 + Math.floor(Math.random() * 2);
+          for (let j = 0; j < n; j++) {
+            const a = Math.random() * 6.283, r = q.size * (0.8 + Math.random() * 0.6);
+            spawn(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r, q.gen + 1);
+          }
+        }
+        if (q.age >= 1) P.splice(i, 1);
+      }
+      this.partBuf.fill(0);
+      const k = amt > 0 ? Math.min(1, 0.4 + amt) : 0;
+      for (let i = 0; i < P.length; i++) {
+        const q = P[i];
+        this.partBuf.set([q.x, q.y, q.age, q.size], i * 4);
+        this.partCol.set([q.col[0] * k, q.col[1] * k, q.col[2] * k], i * 3);
+      }
     }
 
     /* Clips: Zustand nachziehen, neue Videobilder in Texturen laden (nur wenn ein Clip-Modus sichtbar ist) */
@@ -480,6 +573,8 @@ window.SV = window.SV || {};
       gl.uniform3fv(u.uC1, this.pal[1]);
       gl.uniform3fv(u.uC2, this.pal[2]);
       gl.uniform1fv(u.uSpec, f.spec && f.spec.length === 16 ? f.spec : ZERO16);
+      if (u.uBeatT) gl.uniform1f(u.uBeatT, this.beatT);
+      if (u.uShape) gl.uniform3f(u.uShape, this.shape.a, this.shape.b, this.shape.k);
       if (this.vid && u.uVid0) {
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.vid.a.tex);
         gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.vid.b.tex);
