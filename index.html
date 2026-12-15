@@ -106,6 +106,25 @@
       <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
     </section>
 
+    <!-- Clips -->
+    <section class="card" id="secClips">
+      <h2>Clips <span class="muted small" id="clipState"></span></h2>
+      <div class="row">
+        <label class="btn primary file">Clips laden<input id="inClips" type="file" accept="video/*,.mov,.mp4,.m4v,.webm" multiple></label>
+        <button id="btnClipOnly" class="btn toggle">Nur Clip-Modi</button>
+      </div>
+      <div class="clips" id="clipList"></div>
+      <div class="row">
+        <button id="btnClipAuto" class="btn toggle">Clip-Wechsel</button>
+        <label class="inline">alle <select id="selClipBars"></select> Takte</label>
+        <button id="btnClipNext" class="btn">Nächster</button>
+      </div>
+      <label class="slider">Abspieltempo <output id="oClipSpeed"></output>
+        <input id="inClipSpeed" type="range" min="0.25" max="2" step="0.05"></label>
+      <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
+      <p class="muted small">Videos hierher ziehen oder „Clips laden“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
+    </section>
+
     <!-- Farbe -->
     <section class="card" id="secColor">
       <h2>Farbe</h2>
@@ -140,7 +159,7 @@
     </section>
   </div>
 
-  <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I Modus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
+  <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G Modus · H J K N Clip-Modi · V nächster Clip · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
 <script src="js/flags.js"></script>
@@ -148,6 +167,7 @@
 <script src="js/safety.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/shaders.js"></script>
+<script src="js/clips.js"></script>
 <script src="js/renderer.js"></script>
 <script src="js/autopilot.js"></script>
 <script src="js/style.js"></script>

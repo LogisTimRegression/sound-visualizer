@@ -80,8 +80,14 @@ window.SV = window.SV || {};
   }
 
   /* Modus erlaubt? Feature-Flag und Charakter-Schalter (organisch / gemischt / geometrisch) */
-  SV.modeAllowed = (m, s) => !!SV.flags.modes[m.id] &&
-    (s.character === 'mixed' || (s.character === 'geometric' ? m.kind === 'geo' : m.kind === 'org'));
+  /* Clip-Modi: nur mit geladenen Clips, unabhaengig vom Charakter. "Nur Clips" blendet alle anderen aus. */
+  SV.modeAllowed = (m, s) => {
+    if (!m || !SV.flags.modes[m.id]) return false;
+    const haveClips = SV.flags.clips !== false && (s.clipCount || 0) > 0;
+    if (m.kind === 'clip') return haveClips;
+    if (haveClips && s.clipOnly) return false;
+    return s.character === 'mixed' || (s.character === 'geometric' ? m.kind === 'geo' : m.kind === 'org');
+  };
 
   SV.Autopilot = Autopilot;
   SV.Bus = Bus;

@@ -90,3 +90,15 @@ select { background: var(--panel2); color: var(--text); border: 1px solid var(--
 .styles .btn { padding: 12px 4px; font-weight: 600; }
 .styles .btn.detected { border-color: var(--accent2); }
 footer { margin-top: 12px; }
+
+/* Clips */
+.btn.file { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.clips { display: flex; flex-direction: column; gap: 6px; }
+.clips:empty { display: none; }
+.clip { display: flex; align-items: center; gap: 8px; text-align: left; }
+.clip b { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip.on { border-color: var(--accent2); box-shadow: inset 0 0 0 1px var(--accent2); }
+.clip .x { color: var(--muted); padding: 0 4px; }
+.clip .x:hover { color: var(--danger); }
+body.dropping .panel { outline: 3px dashed var(--accent2); outline-offset: -6px; }

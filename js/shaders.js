@@ -19,7 +19,13 @@ SV.MODES = [
   { id: 'foil',   name: 'Folie',         key: '7', kind: 'org', energetic: false, hint: 'Helle Farbflecken für Alufolie' },
   { id: 'pulse',  name: 'Beat-Puls',     key: '8', kind: 'geo', energetic: true,  hint: 'Ringe und Blitze auf den Beat' },
   { id: 'shapes', name: 'Formen',        key: '9', kind: 'geo', energetic: true,  hint: 'Rotierende Polygone, Bass pumpt' },
-  { id: 'beams',  name: 'Laserstrahlen', key: '0', kind: 'geo', energetic: true,  hint: 'Strahlen je Frequenzband' }
+  { id: 'beams',  name: 'Laserstrahlen', key: '0', kind: 'geo', energetic: true,  hint: 'Strahlen je Frequenzband' },
+  { id: 'prism',  name: 'Gegenlicht',    key: 'g', kind: 'org', energetic: false, hint: 'Prismen-Lichtfächer hinter Schattenformen' },
+  // kind 'clip': eigene Videoclips als Basis, nur sichtbar, wenn Clips geladen sind
+  { id: 'cliprays', name: 'Clip: Gegenlicht', key: 'h', kind: 'clip', energetic: true,  hint: 'Helle Stellen strahlen, Dunkles wirft Schatten' },
+  { id: 'clipmap',  name: 'Clip: Farbwandel', key: 'j', kind: 'clip', energetic: false, hint: 'Clip in Stimmungsfarben, Nebeltextur, Konturen' },
+  { id: 'clipedge', name: 'Clip: Neonkontur', key: 'k', kind: 'clip', energetic: true,  hint: 'Nur leuchtende Umrisse' },
+  { id: 'clipmelt', name: 'Clip: Verflüssigt', key: 'n', kind: 'clip', energetic: false, hint: 'Zerfließt wie Öl, schillernd' }
 ];
 
 SV.SHADER_HEAD = `
@@ -31,6 +37,9 @@ uniform float uSpec[16];
 uniform float uSway, uKick, uBurst, uTrip, uBurstSeed;
 uniform float uRole, uProg, uTrans, uTSeed;
 uniform vec2 uBurstPos;
+uniform sampler2D uVid0, uVid1;
+uniform vec2 uVidAsp;
+uniform float uVidMix;
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -51,6 +60,23 @@ vec3 hueRot(vec3 c, float a){
   return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
 }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+// Clip-Koordinaten: Querformat fuellt das Bild (Rand beschnitten), Hochformat fuellt die Hoehe und wird seitlich gespiegelt angesetzt
+vec2 vidUV(vec2 p, float V){
+  if (V < 0.95) {
+    vec2 uv = vec2(p.x / V, p.y) + 0.5;
+    uv.x = 1.0 - abs(mod(uv.x, 2.0) - 1.0);
+    return uv;
+  }
+  float h = max(1.0, (uRes.x / uRes.y) / V);
+  return vec2(p.x / (V * h), p.y / h) + 0.5;
+}
+vec3 vid(vec2 p){
+  vec3 a = texture2D(uVid0, vidUV(p, uVidAsp.x)).rgb;
+  if (uVidMix > 0.001) a = mix(a, texture2D(uVid1, vidUV(p, uVidAsp.y)).rgb, uVidMix);
+  return a;
+}
+vec3 spectrum(float x){ return 0.5 + 0.5 * cos(6.2831853 * (x + vec3(0.0, 0.33, 0.67))); }
 vec3 pal(float t){
   t = fract(t) * 3.0;
   if (t < 1.0) return mix(uC0, uC1, t);
@@ -165,6 +191,137 @@ void main(){
 `;
 
 SV.SHADERS = {
+  // Vorbild: Hand vor einem Scheinwerfer, Regenbogen-Strahlen faechern zwischen den Fingern auf
+  prism: `
+float segD(vec2 q, vec2 a, vec2 b){ vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+// Abstand zur Schattenform: Handflaeche mit fuenf schwankenden Fingern/Halmen plus eine treibende Form
+float occD(vec2 q){
+  float t = uTime * 0.25;
+  vec2 base = vec2(0.04 * sin(t * 0.5), -0.42 + 0.03 * sin(t * 0.3));
+  float d = length((q - base) * vec2(1.0, 0.85)) - 0.2;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i) - 2.0;
+    float ang = fi * 0.36 + 0.1 * sin(t * (0.6 + 0.13 * fi) + fi) * (0.4 + uSway) + 0.05 * uMid * sin(uTime + fi);
+    float len = 0.62 + 0.1 * cos(fi * 1.1) + 0.04 * sin(t + fi);
+    vec2 root = base + vec2(fi * 0.06, 0.08);
+    d = min(d, segD(q, root, root + len * vec2(sin(ang), cos(ang))) - (0.05 - 0.007 * abs(fi)));
+  }
+  vec2 bc = vec2(0.8 * sin(t * 0.21), 0.3 + 0.25 * cos(t * 0.17));
+  d = min(d, length((q - bc) * vec2(1.0, 1.5)) - 0.05 - 0.02 * sin(t));
+  return d;
+}
+float occ(vec2 q){ return smoothstep(0.01, -0.01, occD(q)); }
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.12;
+  // Lichtquelle hinter der Handflaeche
+  vec2 src = vec2(0.04 * sin(t * 0.7), -0.2 + 0.04 * cos(t * 0.5));
+  vec2 d = p - src;
+  float r = length(d);
+  float ang = atan(d.y, d.x);
+  float spread = 2.2 - 0.8 * uBass - 0.4 * uPulse;
+  // Strahlen: vom Pixel zur Quelle marschieren, sichtbares Licht aufsummieren
+  float lit = 0.0, wsum = 0.0;
+  const int N = 40;
+  for (int i = 0; i < N; i++) {
+    float k = (float(i) + 0.5) / float(N);
+    vec2 q = src + d * k;
+    float e = exp(-length(q - src) * spread);
+    lit += e * (1.0 - occ(q));
+    wsum += e;
+  }
+  lit /= wsum;
+  // feine Staubstreifen im Licht
+  float streak = 0.45 + 0.55 * vnoise(vec2(ang * 26.0, t * 1.5)) * (0.6 + 0.4 * vnoise(vec2(ang * 6.0 - t, 2.0)));
+  float beam = pow(lit, 1.6) * streak * exp(-r * 0.55);
+  // Prisma: Farbe nach Winkel, teils Spektrum, teils Stimmungsfarbe, zur Mitte hin weiss
+  vec3 tint = mix(spectrum(ang * 0.3 + t * 0.12), pal(ang * 0.25 + uTime * 0.01), 0.4);
+  tint = mix(tint, vec3(1.0), 0.55 * exp(-r * 2.2));
+  float haze = fbm(p * 2.2 + vec2(t, -t * 0.6));
+  vec3 col = uC0 * 0.06 * haze;
+  col += tint * beam * (1.3 + 1.0 * uLevel + 0.6 * uPulse) * (0.55 + 0.8 * haze);
+  // Silhouette mit hauchduenner Lichtkante
+  float dd = occD(p);
+  float o = smoothstep(0.01, -0.01, dd);
+  col *= 1.0 - 0.96 * o;
+  col += tint * exp(-abs(dd) * 120.0) * lit * 0.25;
+  return col;
+}`,
+
+  // Clip: helle Stellen des Videos strahlen von einer Lichtmitte aus, dunkle Stellen werfen Schatten
+  cliprays: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.12;
+  vec2 src = vec2(0.25 * sin(t * 0.5), 0.15 * cos(t * 0.4));
+  vec2 d = p - src;
+  vec3 acc = vec3(0.0);
+  float w = 1.0;
+  const int N = 32;
+  float spread = 0.55 + 0.25 * uBass + 0.2 * uPulse;
+  for (int i = 0; i < N; i++) {
+    float k = float(i) / float(N);
+    vec3 c = vid(p - d * k * spread);
+    float l = luma(c);
+    acc += c * smoothstep(0.35, 0.95, l) * w;
+    w *= 0.95;
+  }
+  acc /= float(N) * 0.4;
+  vec3 base = vid(p);
+  float lb = luma(base);
+  float ang = atan(d.y, d.x);
+  vec3 tint = mix(spectrum(ang * 0.3 + t * 0.2), pal(lb + uTime * 0.01), 0.5);
+  vec3 col = base * (0.25 + 0.25 * uLevel) + mix(uC0, uC1, lb) * 0.15;
+  col += acc * mix(vec3(1.0), tint, 0.7) * (0.9 + 0.8 * uLevel + 0.5 * uPulse);
+  return col;
+}`,
+
+  // Clip: Helligkeit wird auf die Stimmungspalette abgebildet, Nebeltextur und wandernde Konturlinien
+  clipmap: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.08;
+  vec2 warp = vec2(fbm(p * 2.0 + t), fbm(p * 2.0 - t + 5.0)) - 0.5;
+  vec2 q = p + warp * (0.03 + 0.06 * uBass + 0.05 * uTrip);
+  float l = luma(vid(q));
+  l = smoothstep(0.03, 0.97, l);
+  vec3 g = l < 0.5 ? mix(uC0 * 0.25, uC1, l * 2.0) : mix(uC1, uC2, l * 2.0 - 1.0);
+  float tex = fbm(p * 3.0 + warp * 2.0 + vec2(t, -t));
+  vec3 col = g * (0.65 + 0.6 * tex);
+  float band = pow(0.5 + 0.5 * sin(l * 22.0 - uTime * 1.2), 10.0);
+  col += uC2 * band * (0.12 + 0.3 * uMid);
+  col += mix(uC2, vec3(1.0), 0.4) * smoothstep(0.8, 1.0, l) * (0.15 + 0.5 * uPulse);
+  return col * (0.8 + 0.4 * uLevel);
+}`,
+
+  // Clip: nur Umrisse (Kantenfilter), leuchtend in den Stimmungsfarben
+  clipedge: `
+vec3 scene(vec2 uv, vec2 p){
+  float e = (1.5 + 1.5 * uPulse) / uRes.y;
+  float l = luma(vid(p));
+  float lx = luma(vid(p + vec2(e, 0.0))) - luma(vid(p - vec2(e, 0.0)));
+  float ly = luma(vid(p + vec2(0.0, e))) - luma(vid(p - vec2(0.0, e)));
+  float g = clamp(length(vec2(lx, ly)) * (5.0 + 4.0 * uHigh), 0.0, 1.0);
+  g = smoothstep(0.08, 0.7, g);
+  vec3 c = pal(l * 1.3 + uTime * 0.02 + length(p) * 0.3);
+  vec3 col = uC0 * 0.12 + mix(uC0, uC1, l) * l * 0.12;
+  col += mix(c, vec3(1.0), g * g * 0.3) * g * (1.1 + 0.8 * uLevel + 0.6 * uPulse);
+  return col;
+}`,
+
+  // Clip: stark verwirbelt, Farbkanaele getrennt, schillernd wie ein Oelfilm
+  clipmelt: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.05;
+  vec2 q = p * 1.4;
+  vec2 w1 = vec2(fbm(q + t), fbm(q + vec2(5.2, 1.3) - t));
+  vec2 w2 = vec2(fbm(q + 2.0 * w1 + vec2(1.7, 9.2)), fbm(q + 2.0 * w1 + vec2(8.3, 2.8)));
+  vec2 off = (w2 - 0.5) * (0.12 + 0.12 * uSway + 0.1 * uBass + 0.15 * uTrip);
+  float ca = 0.006 + 0.01 * uLevel;
+  vec2 dir = normalize(w2 - 0.5 + 1e-4);
+  vec3 c = vec3(vid(p + off + dir * ca).r, vid(p + off).g, vid(p + off - dir * ca).b);
+  float l = luma(c);
+  vec3 irid = spectrum(l * 1.6 + w2.x * 0.8 + uTime * 0.02);
+  vec3 col = mix(c, mix(irid, pal(l + w1.y), 0.45) * (0.3 + 1.1 * l), 0.6);
+  return col * (0.85 + 0.35 * uLevel + 0.25 * uPulse);
+}`,
   fog: `
 vec3 scene(vec2 uv, vec2 p){
   float t = uTime * 0.05;

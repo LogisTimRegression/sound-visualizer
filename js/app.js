@@ -37,10 +37,12 @@
     if (d.style !== 'auto' && !T.styles[d.style]) d.style = 'auto';
     d.styleId = null;
     d.styleP = T.styleNeutral;
+    d.clipCount = 0;   // Clips werden nicht gespeichert, nach dem Laden neu waehlen
+    d.clipKey = null;
     return d;
   }
   function saveState(s) {
-    const { strobe, blackout, styleId, styleP, accentHue, ...keep } = s;
+    const { strobe, blackout, styleId, styleP, accentHue, clipCount, clipKey, ...keep } = s;
     try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
   }
 
@@ -76,8 +78,19 @@
     bus.on(m => {
       if (m && m.t === 'frame') { input = { f: m.f, s: m.s }; lastMsg = performance.now(); }
     });
+    // Clips kommen als Dateien direkt vom Steuerpult (window.postMessage, kein Netzwerk)
+    const deck = F.clips ? new SV.ClipDeck() : null;
+    if (deck) {
+      window.addEventListener('message', e => {
+        const m = e.data;
+        if (!m || m.t !== 'sv-clips' || !Array.isArray(m.files)) return;
+        const keys = m.files.map(SV.clipKey);
+        for (const c of deck.clips.slice()) if (!keys.includes(c.key)) deck.remove(c.key);
+        deck.add(m.files);
+      });
+    }
     bus.post({ t: 'hello' });
-    const r = new SV.Renderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input });
+    const r = new SV.Renderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input, clips: deck });
     r.start();
     SV.out = r;
     setInterval(() => {
@@ -112,13 +125,14 @@
     // Renderer: Solo = Vollbild-Buehne, Steuerpult = Vorschau
     let renderer = null;
     const getInput = () => ({ f: engine.f, s });
+    const deck = F.clips ? new SV.ClipDeck() : null;
     if (solo) {
       $('stage').classList.remove('hidden');
       panel.classList.add('overlay', 'hidden');
       $('btnOpenOut').classList.add('hidden');
       $('btnClose').classList.remove('hidden');
       $('secPreview').classList.add('hidden');
-      renderer = new SV.Renderer($('stage'), { pixelRatio: T.render.outputPixelRatio, getInput });
+      renderer = new SV.Renderer($('stage'), { pixelRatio: T.render.outputPixelRatio, getInput, clips: deck });
       const hint = $('outHint');
       hint.textContent = 'Tippen = Steuerung einblenden';
       hint.classList.remove('hidden');
@@ -127,7 +141,7 @@
       $('btnClose').addEventListener('click', () => panel.classList.add('hidden'));
       panel.classList.remove('hidden'); // beim Start offen, damit Audio gestartet werden kann
     } else if (F.preview) {
-      renderer = new SV.Renderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput });
+      renderer = new SV.Renderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput, clips: deck });
     } else {
       $('secPreview').classList.add('hidden');
     }
@@ -136,6 +150,7 @@
     if (bus) {
       bus.on(m => {
         if (m.t === 'outAlive') { outAliveAt = performance.now(); outFps = m.fps; }
+        if (m.t === 'hello') sendClips();
       });
     }
 
@@ -319,6 +334,10 @@
 
     /* --- Ausgabefenster --- */
     let outWin = null;
+    function sendClips() {
+      if (!deck || !outWin || outWin.closed) return;
+      try { outWin.postMessage({ t: 'sv-clips', files: deck.files() }, '*'); } catch (e) { /* Fenster weg */ }
+    }
     $('btnOpenOut').addEventListener('click', async () => {
       let feat = 'popup,width=960,height=540';
       if (F.screenPlacement && 'getScreenDetails' in window) {
@@ -330,6 +349,7 @@
       }
       const url = location.pathname + '?view=output';
       outWin = window.open(url, 'sv-output', feat);
+      setTimeout(sendClips, 1500);
       if (!outWin) alertHint('Popup blockiert. Bitte Popups für diese Seite erlauben.');
     });
     function alertHint(t) { setStatus(t, 'err'); }
@@ -342,13 +362,15 @@
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
         const m = SV.MODES.find(x => x.key === e.key.toLowerCase());
         if (m) {
-          if (!SV.modeAllowed(m, s)) s.character = 'mixed';
+          if (m.kind === 'clip' && !SV.modeAllowed(m, s)) return;
+          if (!SV.modeAllowed(m, s)) { s.character = 'mixed'; s.clipOnly = false; }
           setMode(m.id, true); refresh(); changed(); return;
         }
         const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
         else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
+        else if (k === 'v' && deck) nextClip(true);
         else if (k === 'c') setCharacter(CHARS[(CHARS.findIndex(c => c[0] === s.character) + 1) % 3][0]);
         else if (k === 's') setStyle(styleIds[(styleIds.indexOf(s.style) + 1) % styleIds.length]);
         else if (k === 't' && F.tapTempo) engine.tap();
@@ -361,6 +383,93 @@
       });
     } else {
       $('keys').classList.add('hidden');
+    }
+
+    /* --- Clips --- */
+    const clipBtns = {};
+    let clipBeat = null, clipBeats = 0, clipSince = performance.now();
+    function nextClip(manual) {
+      if (!deck || deck.clips.length < 2) return;
+      const i = deck.clips.findIndex(c => c.key === s.clipKey);
+      s.clipKey = deck.clips[(i + 1) % deck.clips.length].key;
+      clipBeats = 0; clipSince = performance.now();
+      if (manual) refresh();
+      else refreshClips();
+    }
+    function clipsChanged() {
+      s.clipCount = deck.clips.length;
+      if (!deck.get(s.clipKey)) s.clipKey = deck.clips.length ? deck.clips[0].key : null;
+      const cur = SV.MODES.find(m => m.id === s.mode);
+      if (!SV.modeAllowed(cur, s)) {
+        const first = SV.MODES.find(m => SV.modeAllowed(m, s));
+        if (first) s.mode = first.id;
+      }
+      const box = $('clipList');
+      box.innerHTML = '';
+      for (const k of Object.keys(clipBtns)) delete clipBtns[k];
+      for (const c of deck.clips) {
+        const b = document.createElement('button');
+        b.className = 'btn clip';
+        b.innerHTML = '<b></b><span class="x" title="Entfernen">×</span>';
+        b.querySelector('b').textContent = c.name;
+        b.addEventListener('click', e => {
+          if (e.target.classList.contains('x')) { deck.remove(c.key); return; }
+          s.clipKey = c.key; clipBeats = 0; clipSince = performance.now();
+          refresh();
+        });
+        box.appendChild(b);
+        clipBtns[c.key] = b;
+      }
+      sendClips();
+      refresh();
+    }
+    function addClips(files) {
+      const before = deck.clips.length;
+      const n = deck.add(files);
+      if (!n) { setStatus('Keine Videodatei erkannt', 'err'); return; }
+      // erste Clips: gleich zeigen
+      if (!before) {
+        const cur = SV.MODES.find(m => m.id === s.mode);
+        if (!cur || cur.kind !== 'clip') { const cm = SV.MODES.find(m => m.kind === 'clip' && SV.modeAllowed(m, Object.assign({}, s, { clipCount: n }))); if (cm) { setMode(cm.id, true); refresh(); changed(); } }
+      }
+    }
+    if (deck) {
+      deck.onChange(clipsChanged);
+      $('inClips').addEventListener('change', e => { addClips([...e.target.files]); e.target.value = ''; });
+      SV.attachDrop(document.body, addClips);
+      const sel = $('selClipBars');
+      for (const n of T.clips.switchBars) { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); }
+      sel.value = String(s.clipBars);
+      sel.addEventListener('change', () => { s.clipBars = parseInt(sel.value, 10); changed(); });
+      $('btnClipAuto').addEventListener('click', () => { s.clipAuto = !s.clipAuto; clipBeats = 0; clipSince = performance.now(); refresh(); changed(); });
+      $('btnClipNext').addEventListener('click', () => nextClip(true));
+      $('btnClipReact').addEventListener('click', () => { s.clipReact = !s.clipReact; refresh(); changed(); });
+      $('btnClipOnly').addEventListener('click', () => {
+        s.clipOnly = !s.clipOnly;
+        const cur = SV.MODES.find(m => m.id === s.mode);
+        if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
+        refresh(); changed();
+      });
+      slider('inClipSpeed', 'oClipSpeed', 'clipSpeed', v => '×' + v.toFixed(2));
+    } else {
+      $('secClips').classList.add('hidden');
+    }
+    function refreshClips() {
+      if (!deck) return;
+      for (const [k, b] of Object.entries(clipBtns)) b.classList.toggle('on', s.clipKey === k);
+      $('btnClipAuto').classList.toggle('on', s.clipAuto);
+      $('btnClipReact').classList.toggle('on', s.clipReact);
+      $('btnClipOnly').classList.toggle('on', s.clipOnly);
+      $('clipState').textContent = deck.clips.length ? '· ' + deck.clips.length + ' geladen' : '· keine geladen';
+    }
+    function clipTick(f, now) {
+      if (!deck || !s.clipAuto || deck.clips.length < 2) return;
+      if (clipBeat === null) clipBeat = f.beatCount;
+      if (f.beatCount !== clipBeat) {
+        clipBeats += f.beatCount - clipBeat;
+        clipBeat = f.beatCount;
+        if (clipBeats % 4 === 0 && clipBeats / 4 >= s.clipBars) nextClip(false);
+      } else if (now - clipSince > s.clipBars * 4 * 750) nextClip(false); // ohne Beats: Zeitfallback
     }
 
     /* --- Anzeige --- */
@@ -386,6 +495,7 @@
       $('styleState').textContent = s.style === 'auto'
         ? (s.styleId ? '· erkannt: ' + T.styles[s.styleId].name : '· erkennt …') : '· fest';
       $('btnLock').classList.toggle('on', engine.f.bpmLocked);
+      refreshClips();
     }
     refresh();
 
@@ -416,6 +526,7 @@
         }
       }
       s.accentHue = now < contrastUntil ? 180 : 0;
+      clipTick(f, now);
       if (bus) bus.post({ t: 'frame', f, s });
     }
     setInterval(tick, 16);
@@ -450,7 +561,7 @@
     requestAnimationFrame(ui);
 
     // Debug-/Testzugriff
-    SV.app = { engine, state: s, strobe, renderer };
+    SV.app = { engine, state: s, strobe, renderer, deck, addClips };
   }
 
   if (view === 'output') runOutput();
