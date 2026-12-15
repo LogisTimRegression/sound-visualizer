@@ -12,6 +12,13 @@ window.SV = window.SV || {};
       this.short = 0;
       this.long = 0;
       this.force = false;
+      this.factor = 1;
+    }
+
+    /* Naechster Wechsel: berechenbar nach der eingestellten Taktzahl, mit Zufall auch nach der halben oder doppelten */
+    _roll(chaos) {
+      const r = Math.random();
+      this.factor = r < chaos * 0.3 ? 0.5 : r > 1 - chaos * 0.3 ? 2 : 1;
     }
 
     /* Gibt einen neuen Modus zurueck oder null */
@@ -29,7 +36,7 @@ window.SV = window.SV || {};
         const bars = this.beats / 4;
         const onDownbeat = this.beats % 4 === 0;
         const minBars = Math.max(s.autopilotBars, (s.styleP && s.styleP.minBars) || 0);
-        if (onDownbeat && bars >= minBars) change = true;
+        if (onDownbeat && bars >= Math.max(4, minBars * (this.factor || 1))) change = true;
         // Drop: kurzfristige Energie springt deutlich ueber den Schnitt
         if (onDownbeat && bars >= 4 && this.short > this.long * 1.5 && this.long > 0.08) { change = true; this.dropped = true; }
       }
@@ -50,6 +57,7 @@ window.SV = window.SV || {};
       let r = Math.random() * weights.reduce((a, b) => a + b, 0);
       let pick = enabled[0];
       for (let i = 0; i < enabled.length; i++) { r -= weights[i]; if (r <= 0) { pick = enabled[i]; break; } }
+      this._roll(s.chaos == null ? 0.4 : s.chaos);
       this.beats = 0;
       this.since = now;
       this.long = this.short; // nach dem Wechsel nicht sofort erneut "Drop"

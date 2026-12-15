@@ -6,7 +6,9 @@ SV.flags = {
   // Welche Modi es gibt. false = Modus verschwindet aus Dashboard und Autopilot.
   modes: { fog: true, oil: true, ink: true, lava: true, metamorph: true, space: true, biocyber: true, river: true, nebula: true, rays: true, aurora: true, waves: true, fields: true, foil: true, pulse: true, shapes: true, beams: true,
            prism: true, cliprays: true, clipmap: true, clipedge: true, clipmelt: true },
-  clips: true,              // Eigene Videoclips laden (Karte "Clips" und Clip-Modi)
+  clips: true,
+  rainLayer: true,          // Ebene Regenscheibe (Regler im Steuerpult)
+  particleLayer: true,      // Ebene Partikel (Regler im Steuerpult)              // Eigene Videoclips laden (Karte "Clips" und Clip-Modi)
   autopilot: true,          // Autopilot-Funktion verfuegbar
   autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
   feedback: true,          // Nachleuchten/Spuren-Ebene (kostet etwas GPU)

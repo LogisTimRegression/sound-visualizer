@@ -47,6 +47,16 @@ Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult z
 - Formate: was der Browser abspielt. iPhone-Videos (HEVC/.mov) laufen in Safari; in Chrome/Edge unter Windows nur mit Hardware-Dekodierung, sonst in der Kamera „Maximale Kompatibilität“ (H.264) wählen. 4K geht, 1080p schont den Laptop.
 - Werte in `js/theme.js` unter `clips`, Schalter `clips` in `js/flags.js`.
 
+## Sog: Ebenen und Zufall
+
+Karte „Sog“ im Steuerpult:
+- **Regenscheibe**: Tropfen rennen stockend über das Bild, brechen es, die Scheibe dazwischen ist leicht beschlagen. Liegt über jedem Modus.
+- **Partikel**: Lichtpunkte tauchen auf (jeder 4. Beat erwartbar, dazu zufällig), breiten sich als Ring aus und säen beim Verblassen neue in der Nähe.
+- **Zufall**: 0 = berechenbar (Wechsel auf festen Phrasen, gleiche Übergangsdauer), 1 = überraschend (Dauer mal kurz, mal lang, Wechsel nach halber oder doppelter Phrase, Partikel-Schauer).
+- **Übergangstempo**: Faktor auf alle Übergangsdauern.
+
+Clips: Kamerafahrt im Takt (Zoom, Schwenk, Drehung, Pumpen auf dem Beat), Clip-Wechsel fließen entlang organischer Kanten ineinander (Regler „Clip-Übergang“). Gegenlicht: sechs Schattenformen, die alle paar Takte ineinander morphen.
+
 ## Stile
 
 Im Steuerpult unter „Stil“: **Auto**, Gemütlich (keine Musik / Hintergrund), Ambient, House, Techno, Schnell (DnB, Hardstyle).

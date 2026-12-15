@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '9';
+  const BUILD = '10';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -253,6 +253,12 @@
     slider('inFlash', 'oFlash', 'flashAmount', pct);
     slider('inMotion', 'oMotion', 'motion', pct);
     slider('inReact', 'oReact', 'reactivity', v => v < 0.2 ? 'fließend' : v > 0.75 ? 'direkt' : Math.round(v * 100) + ' %');
+    slider('inRain', 'oRain', 'rain', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+    slider('inParts', 'oParts', 'particles', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+    slider('inChaos', 'oChaos', 'chaos', v => v < 0.1 ? 'berechenbar' : v > 0.8 ? 'überraschend' : Math.round(v * 100) + ' %');
+    slider('inTransSpeed', 'oTransSpeed', 'transSpeed', v => '×' + v.toFixed(2));
+    if (!F.rainLayer) $('inRain').parentElement.classList.add('hidden');
+    if (!F.particleLayer) $('inParts').parentElement.classList.add('hidden');
     slider('inTrip', 'oTrip', 'trip', v => v === 0 ? 'nach Musik' : '+' + Math.round(v * 100) + ' %');
 
     /* --- Modi --- */
@@ -414,7 +420,8 @@
 
     /* --- Clips --- */
     const clipBtns = {};
-    let clipBeat = null, clipBeats = 0, clipSince = performance.now();
+    let clipBeat = null, clipBeats = 0, clipSince = performance.now(), clipFactor = 1;
+    const rollClip = () => { const r = Math.random(), ch = s.chaos == null ? 0.4 : s.chaos; clipFactor = r < ch * 0.3 ? 0.5 : r > 1 - ch * 0.3 ? 2 : 1; };
     function nextClip(manual) {
       if (!deck || deck.clips.length < 2) return;
       const i = deck.clips.findIndex(c => c.key === s.clipKey);
@@ -531,6 +538,7 @@
         if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
         refresh(); changed();
       });
+      slider('inClipFade', 'oClipFade', 'clipFadeSec', v => v.toFixed(1) + ' s');
       slider('inClipSpeed', 'oClipSpeed', 'clipSpeed', v => '×' + v.toFixed(2));
     } else {
       $('secClips').classList.add('hidden');
@@ -549,7 +557,7 @@
       if (f.beatCount !== clipBeat) {
         clipBeats += f.beatCount - clipBeat;
         clipBeat = f.beatCount;
-        if (clipBeats % 4 === 0 && clipBeats / 4 >= s.clipBars) nextClip(false);
+        if (clipBeats % 4 === 0 && clipBeats / 4 >= Math.max(4, s.clipBars * clipFactor)) { nextClip(false); rollClip(); }
       } else if (now - clipSince > s.clipBars * 4 * 750) nextClip(false); // ohne Beats: Zeitfallback
     }
 
