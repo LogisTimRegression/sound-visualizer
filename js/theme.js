@@ -148,7 +148,7 @@ SV.theme = {
     clipAuto: true,    // Clips im Autopilot wechseln
     clipBars: 16,
     clipOnly: false,   // nur Clip-Modi, sobald Clips geladen sind
-    clipSpeed: 1.0,    // Abspieltempo der Clips
+    clipSpeed: 0.4,    // Abspieltempo der Clips (0,4 = Zeitlupe, mit Frame-Blending fliessend)
     clipReact: false,   // Abspieltempo folgt leicht der Energie der Musik
     gain: 1.0,
     sensitivity: 1.0

@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '13';
+  const BUILD = '15';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -557,6 +557,16 @@
       });
       slider('inClipFade', 'oClipFade', 'clipFadeSec', v => v.toFixed(1) + ' s');
       slider('inClipSpeed', 'oClipSpeed', 'clipSpeed', v => '×' + v.toFixed(2));
+      for (const [lab, v] of [['Zeitlupe', 0.25], ['Langsam', 0.5], ['Normal', 1], ['Zeitraffer', 2.5]]) {
+        const b = document.createElement('button');
+        b.className = 'btn';
+        b.textContent = lab;
+        b.addEventListener('click', () => {
+          s.clipSpeed = v; $('inClipSpeed').value = v; $('oClipSpeed').textContent = '×' + v.toFixed(2);
+          deck.rateT = 99; changed();
+        });
+        $('speedPresets').appendChild(b);
+      }
     } else {
       $('secClips').classList.add('hidden');
     }

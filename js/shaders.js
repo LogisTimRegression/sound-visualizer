@@ -37,7 +37,8 @@ uniform float uSpec[16];
 uniform float uSway, uKick, uBurst, uTrip, uBurstSeed;
 uniform float uRole, uProg, uTrans, uTSeed;
 uniform vec2 uBurstPos;
-uniform sampler2D uVid0, uVid1;
+uniform sampler2D uVid0, uVid1, uVid0p, uVid1p;  // je Clip aktuelles und vorheriges Videobild
+uniform vec2 uVidK;     // Ueberblendung vorheriges -> aktuelles Bild (Frame-Blending, fluessige Zeitlupe)
 uniform vec2 uVidAsp;
 uniform float uVidMix;
 uniform float uBeatT;   // fortlaufende Beat-Zeit (Beats), fuer Bewegungen im Takt
@@ -80,14 +81,16 @@ vec2 vidCam(vec2 p){
   return rot(a) * (p * z) + pan + fl;
 }
 // Clip-Wechsel: der neue Clip fliesst entlang organischer Kanten ein, helle Stellen zuerst, mit leichter Verfluessigung
+vec3 tv0(vec2 uv){ return mix(texture2D(uVid0p, uv).rgb, texture2D(uVid0, uv).rgb, uVidK.x); }
+vec3 tv1(vec2 uv){ return mix(texture2D(uVid1p, uv).rgb, texture2D(uVid1, uv).rgb, uVidK.y); }
 vec3 vid(vec2 p){
   vec2 q = vidCam(p);
-  if (uVidMix < 0.001) return texture2D(uVid0, vidUV(q, uVidAsp.x)).rgb;
+  if (uVidMix < 0.001) return tv0(vidUV(q, uVidAsp.x));
   float k = uVidMix;
   float wob = k * (1.0 - k) * 4.0;
   vec2 w = (vec2(vnoise(p * 2.5 + uTime * 0.2), vnoise(p * 2.5 - uTime * 0.17 + 7.0)) - 0.5) * 0.14 * wob;
-  vec3 a = texture2D(uVid0, vidUV(q + w, uVidAsp.x)).rgb;
-  vec3 c = texture2D(uVid1, vidUV(q - w, uVidAsp.y)).rgb;
+  vec3 a = tv0(vidUV(q + w, uVidAsp.x));
+  vec3 c = tv1(vidUV(q - w, uVidAsp.y));
   float n = 0.55 * vnoise(p * 1.7 + uTime * 0.05) + 0.25 * vnoise(p * 4.3 - uTime * 0.08) + 0.2 * (1.0 - luma(a));
   float m = smoothstep(n - 0.2, n + 0.2, k * 1.4 - 0.2);
   return mix(a, c, m);
@@ -224,17 +227,27 @@ SV.PRESENT_SHADER = SV.SHADER_HEAD + `
 uniform sampler2D uTex;
 uniform float uRain, uRainT, uBg;
 // Clip-Hintergrund: Szene liegt per "Screen" ueber dem Clip; der Clip ist abgedunkelt und in die Stimmungsfarben gezogen (Tiefe)
-vec3 bgAt(vec2 uv){
+// Der Hintergrund reagiert auf den Vordergrund und die Musik: wird vom Bild davor gebrochen und eingefaerbt,
+// atmet mit Pegel und Bass, dreht bei Psychedelik die Farben mit
+vec3 bgAt(vec2 uv, vec3 fg){
   vec2 p = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-  vec3 c = vid(p * 0.92);
+  p *= 0.92 - 0.03 * uBass;
+  p += (fg.rg - fg.gb) * 0.06 + (fg.b - 0.3) * 0.02 * vec2(sin(uTime * 0.3), cos(uTime * 0.27));
+  p += uTrip * 0.05 * vec2(sin(p.y * 4.0 + uTime), cos(p.x * 4.0 - uTime * 0.8));
+  vec3 c = vid(p);
   float l = luma(c);
   vec3 g = l < 0.5 ? mix(uC0 * 0.3, uC1, l * 2.0) : mix(uC1, uC2, l * 2.0 - 1.0);
-  return mix(c, g, 0.35) * uBg * 0.75;
+  c = mix(c, g, 0.4 + 0.25 * uTrip);
+  if (uTrip > 0.01) c = mix(c, hueRot(c, uTime * 0.4 + l * 3.0), uTrip * 0.7);
+  // Farbe des Vordergrunds faerbt den Hintergrund mit
+  float fl = luma(fg);
+  c = mix(c, c * (0.4 + 1.4 * fg / max(fl, 0.05)), clamp(fl * 3.0, 0.0, 0.5));
+  return c * uBg * (0.6 + 0.45 * uLevel + 0.3 * uPulse);
 }
 vec3 S(vec2 uv){
   vec3 a = texture2D(uTex, uv).rgb;
   if (uBg < 0.001) return a;
-  vec3 b = bgAt(uv);
+  vec3 b = bgAt(uv, a);
   return 1.0 - (1.0 - a) * (1.0 - b);
 }
 float h21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }

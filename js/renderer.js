@@ -79,7 +79,8 @@ window.SV = window.SV || {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN']);
       this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT',
-        'uBg', 'uVid0', 'uVid1', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2']);
+        'uBg', 'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2',
+        'uLevel', 'uBass', 'uPulse', 'uTrip']);
       this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
       this.pulseRaw = 0;
       this.beatT = 0;
@@ -132,7 +133,7 @@ window.SV = window.SV || {};
       const names = ['uRes', 'uTime', 'uBass', 'uLowMid', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uFlash', 'uPhase', 'uBeat',
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
         'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
-        'uVid0', 'uVid1', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape'];
+        'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -396,14 +397,11 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uBeatT, this.beatT * 0.7);  // Hintergrund bewegt sich langsamer: Tiefe
       gl.uniform1f(pr.u.uTime, this.t);
       gl.uniform3fv(pr.u.uC0, this.pal[0]); gl.uniform3fv(pr.u.uC1, this.pal[1]); gl.uniform3fv(pr.u.uC2, this.pal[2]);
-      gl.uniform1i(pr.u.uVid0, 2); gl.uniform1i(pr.u.uVid1, 3);
-      if (bg > 0) {
-        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.vid.a.tex);
-        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.vid.b.tex);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.uniform2f(pr.u.uVidAsp, this.vid.a.asp, this.vid.b.asp);
-        gl.uniform1f(pr.u.uVidMix, this.vid.mix);
-      } else { gl.uniform2f(pr.u.uVidAsp, 1.7778, 1.7778); gl.uniform1f(pr.u.uVidMix, 0); }
+      this._bindVid(pr.u, bg > 0);
+      gl.uniform1f(pr.u.uLevel, this.sm.level);
+      gl.uniform1f(pr.u.uBass, this.sm.bass);
+      gl.uniform1f(pr.u.uPulse, this.pulse * (0.25 + 0.75 * this.react));
+      gl.uniform1f(pr.u.uTrip, this.trip);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
@@ -485,33 +483,67 @@ window.SV = window.SV || {};
       const sl = this.clips.slots();
       const gl = this.gl;
       for (const [c, tex] of this.vtex) {
-        if (c !== sl.cur && c !== sl.prev) { gl.deleteTexture(tex); this.vtex.delete(c); }
+        if (c !== sl.cur && c !== sl.prev) { for (const t of tex.tex) gl.deleteTexture(t); this.vtex.delete(c); }
       }
       if (!need || !sl.cur) return;
+      const now = performance.now();
+      const mk = () => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return t;
+      };
+      // Frame-Blending: jedes neue Videobild wird ueber die Dauer eines Videobildes aus dem vorherigen eingeblendet.
+      // Bei Zeitlupe (wenige neue Bilder pro Sekunde) ergibt das fliessende Bewegung statt stehender Einzelbilder.
       const up = c => {
-        let tex = this.vtex.get(c);
-        const first = !tex;
-        if (first) {
-          tex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          this.vtex.set(c, tex);
-        }
+        let e = this.vtex.get(c);
+        const first = !e;
+        if (first) { e = { tex: [mk(), mk()], i: 0, t: now, iv: 1000 / 30 }; this.vtex.set(c, e); }
         if (first || c.fresh || !c.rvfc) {
           c.fresh = false;
-          gl.bindTexture(gl.TEXTURE_2D, tex);
+          if (!first) {
+            const d = now - e.t;
+            if (d > 4 && d < 1000) e.iv += (d - e.iv) * 0.2;
+            e.i = 1 - e.i;
+          }
+          e.t = now;
+          gl.bindTexture(gl.TEXTURE_2D, e.tex[e.i]);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.video); } catch (e) { /* Bild noch nicht bereit */ }
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.video); } catch (er) { /* Bild noch nicht bereit */ }
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          if (first) { gl.bindTexture(gl.TEXTURE_2D, e.tex[1]); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c.video); } catch (er) { /* */ } }
         }
-        return { tex, asp: c.video.videoWidth / Math.max(1, c.video.videoHeight) };
+        const k = c.rvfc ? Math.min(1, (now - e.t) / Math.max(8, e.iv)) : 1;
+        return { tex: e.tex[e.i], texP: e.tex[1 - e.i], k, asp: c.video.videoWidth / Math.max(1, c.video.videoHeight) };
       };
       const a = up(sl.cur);
       const b = sl.prev && sl.mix > 0.001 ? up(sl.prev) : a;
       this.vid = { a, b, mix: sl.prev ? sl.mix : 0 };
+    }
+
+    /* Videotexturen binden: Einheiten 2/3 aktuelle Bilder, 4/5 vorherige Bilder */
+    _bindVid(u, on) {
+      const gl = this.gl;
+      gl.uniform1i(u.uVid0, 2); gl.uniform1i(u.uVid1, 3);
+      if (u.uVid0p) { gl.uniform1i(u.uVid0p, 4); gl.uniform1i(u.uVid1p, 5); }
+      if (on && this.vid) {
+        const v = this.vid;
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, v.a.tex);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, v.b.tex);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, v.a.texP);
+        gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, v.b.texP);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform2f(u.uVidAsp, v.a.asp, v.b.asp);
+        gl.uniform1f(u.uVidMix, v.mix);
+        if (u.uVidK) gl.uniform2f(u.uVidK, v.a.k, v.b.k);
+      } else {
+        gl.uniform2f(u.uVidAsp, 1.7778, 1.7778);
+        gl.uniform1f(u.uVidMix, 0);
+        if (u.uVidK) gl.uniform2f(u.uVidK, 1, 1);
+      }
     }
 
     /* Aufloesung so regeln, dass die Bildrate bei ~60 fps bleibt */
@@ -611,20 +643,7 @@ window.SV = window.SV || {};
       gl.uniform1fv(u.uSpec, f.spec && f.spec.length === 16 ? f.spec : ZERO16);
       if (u.uBeatT) gl.uniform1f(u.uBeatT, this.beatT);
       if (u.uShape) gl.uniform3f(u.uShape, this.shape.a, this.shape.b, this.shape.k);
-      if (this.vid && u.uVid0) {
-        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.vid.a.tex);
-        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.vid.b.tex);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.uniform1i(u.uVid0, 2);
-        gl.uniform1i(u.uVid1, 3);
-        gl.uniform2f(u.uVidAsp, this.vid.a.asp, this.vid.b.asp);
-        gl.uniform1f(u.uVidMix, this.vid.mix);
-      } else if (u.uVid0) {
-        gl.uniform1i(u.uVid0, 2);
-        gl.uniform1i(u.uVid1, 3);
-        gl.uniform2f(u.uVidAsp, 1.7778, 1.7778);
-        gl.uniform1f(u.uVidMix, 0);
-      }
+      if (u.uVid0) this._bindVid(u, !!this.vid);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

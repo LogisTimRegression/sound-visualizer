@@ -13,7 +13,7 @@ window.SV = window.SV || {};
       this.mix = 0;             // Anteil des ausblendenden Clips (1 -> 0)
       this.listeners = [];
       this.errListeners = [];
-      this.rateT = 0;
+      this.rateT = 99;  // Abspieltempo gleich beim ersten Update setzen
     }
 
     onChange(fn) { this.listeners.push(fn); }
@@ -125,8 +125,8 @@ window.SV = window.SV || {};
         this.rateT = 0;
         let r = s.clipSpeed || 1;
         if (s.clipReact && f && f.active && !f.silent) r *= C.rateMin + (C.rateMax - C.rateMin) * Math.min(1, f.arousal || 0);
-        r = Math.round(r * 10) / 10;
-        if (Math.abs((this.rate || 1) - r) >= 0.1) {
+        r = Math.round(r * 20) / 20;
+        if (Math.abs((this.rate || 1) - r) >= 0.05) {
           this.rate = r;
           for (const i of [this.cur, this.prev]) if (i && i.video) i.video.playbackRate = r;
         }
