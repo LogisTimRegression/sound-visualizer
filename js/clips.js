@@ -129,6 +129,45 @@ window.SV = window.SV || {};
     });
   }
 
+  /* Clip-Ordner (Chrome/Edge am Rechner): Ordner einmal waehlen, der Browser merkt ihn sich (IndexedDB).
+     Beim naechsten Start reicht ein Klick auf "verbinden", dann werden alle Videos daraus geladen. */
+  const DB = 'sv-clips', STORE = 'kv';
+  function idb(mode, fn) {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onerror = () => rej(r.error);
+      r.onsuccess = () => {
+        const tx = r.result.transaction(STORE, mode);
+        const q = fn(tx.objectStore(STORE));
+        tx.oncomplete = () => res(q && q.result);
+        tx.onerror = () => rej(tx.error);
+      };
+    });
+  }
+  const VIDEO = /\.(mp4|mov|m4v|webm|mkv)$/i;
+  const ClipFolder = {
+    supported: () => 'showDirectoryPicker' in window && 'indexedDB' in window,
+    async saved() { try { return await idb('readonly', st => st.get('dir')); } catch (e) { return null; } },
+    async pick() {
+      const h = await window.showDirectoryPicker({ id: 'sv-clips', mode: 'read', startIn: 'videos' });
+      try { await idb('readwrite', st => st.put(h, 'dir')); } catch (e) { /* ohne Merken weiter */ }
+      return h;
+    },
+    async permitted(h, ask) {
+      const o = { mode: 'read' };
+      if ((await h.queryPermission(o)) === 'granted') return true;
+      return ask ? (await h.requestPermission(o)) === 'granted' : false;
+    },
+    async files(h) {
+      const out = [];
+      for await (const e of h.values()) if (e.kind === 'file' && VIDEO.test(e.name)) out.push(await e.getFile());
+      out.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+      return out;
+    }
+  };
+  SV.ClipFolder = ClipFolder;
+
   SV.ClipDeck = ClipDeck;
   SV.clipKey = keyOf;
   SV.attachDrop = attachDrop;
