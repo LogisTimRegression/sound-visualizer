@@ -92,7 +92,7 @@ window.SV = window.SV || {};
   /* Clip-Modi: nur mit geladenen Clips, unabhaengig vom Charakter. "Nur Clips" blendet alle anderen aus. */
   SV.modeAllowed = (m, s) => {
     if (!m || !SV.flags.modes[m.id]) return false;
-    const haveClips = SV.flags.clips !== false && !!s.clipsOn && (s.clipCount || 0) > 0;
+    const haveClips = SV.flags.clips !== false && s.clipsEnabled !== false && !!s.clipsOn && (s.clipCount || 0) > 0;
     if (m.kind === 'clip') return haveClips;
     if (haveClips && s.clipOnly) return false;
     return s.character === 'mixed' || (s.character === 'geometric' ? m.kind === 'geo' : m.kind === 'org');

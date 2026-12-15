@@ -479,7 +479,7 @@ window.SV = window.SV || {};
       this.vid = null;
       if (!this.clips) return;
       const isClip = id => { const m = SV.MODES.find(x => x.id === id); return !!m && m.kind === 'clip'; };
-      this.bgOn = SV.flags.clips !== false && (s.clipBg || 0) > 0.001 && (s.clipCount || 0) > 0;
+      this.bgOn = SV.flags.clips !== false && s.clipsEnabled !== false && (s.clipBg || 0) > 0.001 && (s.clipCount || 0) > 0;
       const need = this.bgOn || isClip(this.cur) || (this.fade < 1 && isClip(this.prev));
       this.clips.update(s, f, dt, need);
       const sl = this.clips.slots();
