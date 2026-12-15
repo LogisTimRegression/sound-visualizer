@@ -54,7 +54,7 @@ Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult z
 
 Karte „Sog“ im Steuerpult:
 - **Regenscheibe**: Tropfen rennen stockend über das Bild, brechen es, die Scheibe dazwischen ist leicht beschlagen. Liegt über jedem Modus.
-- **Partikel**: Lichtpunkte tauchen auf (jeder 4. Beat erwartbar, dazu zufällig), breiten sich als Ring aus und säen beim Verblassen neue in der Nähe.
+- **Partikel**: Ereignisse aus vielen feinen Körnern unterschiedlicher Größe (einzelne große, weiche Lichtpunkte), verteilt als Wolke, Ring, Spirale, Fächer oder Strom. Körner ploppen nacheinander auf und verflüchtigen sich je Ereignis anders: ausblenden, schrumpfen, funkeln, verwehen, von innen auflösen. Jeder 4. Beat erwartbar, dazu zufällig; manche säen beim Verblassen neue.
 - **Zufall**: 0 = berechenbar (Wechsel auf festen Phrasen, gleiche Übergangsdauer), 1 = überraschend (Dauer mal kurz, mal lang, Wechsel nach halber oder doppelter Phrase, Partikel-Schauer).
 - **Übergangstempo**: Faktor auf alle Übergangsdauern.
 
