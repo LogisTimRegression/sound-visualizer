@@ -36,21 +36,33 @@ window.SV = window.SV || {};
     }
 
     async start(deviceId) {
-      await this.stop();
+      // iPad/iPhone (WebKit): Mikrofonfreigabe und AudioContext muessen direkt im Tipp starten,
+      // vor jedem await, sonst lehnt der Browser ohne Nachfrage ab. Deshalb hier nichts vorher abwarten.
       const AC = window.AudioContext || window.webkitAudioContext;
-      // AudioContext im Klick-Handler erzeugen und fortsetzen (Safari)
-      this.ctx = new AC({ latencyHint: 'interactive' });
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      const ctx = new AC({ latencyHint: 'interactive' });
+      const resumed = ctx.state === 'suspended' ? ctx.resume().catch(() => {}) : null;
       // Sprachverarbeitung aus: sie zerstoert Musiksignale
       const c = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       if (deviceId) c.deviceId = { exact: deviceId };
+      let stream;
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: c, video: false });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: c, video: false });
       } catch (e) {
-        await this.stop();
-        throw e;
+        // gemerkter Eingang existiert nicht mehr: Standard-Mikrofon nehmen
+        if (deviceId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+          try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false }); }
+          catch (e2) { try { ctx.close(); } catch (x) { /* egal */ } throw e2; }
+        } else {
+          // manche Geraete lehnen die Zusatzoptionen ab: einfach nur Audio
+          if (e.name === 'OverconstrainedError' || e.name === 'TypeError') {
+            try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e3) { try { ctx.close(); } catch (x) { /* */ } throw e3; }
+          } else { try { ctx.close(); } catch (x) { /* egal */ } throw e; }
+        }
       }
-      const ctx = this.ctx;
+      await this.stop();   // alten Eingang erst jetzt abbauen
+      if (resumed) await resumed;
+      this.ctx = ctx;
+      this.stream = stream;
       this.src = ctx.createMediaStreamSource(this.stream);
       this.gainNode = ctx.createGain();
       this.gainNode.gain.value = this.gain;
