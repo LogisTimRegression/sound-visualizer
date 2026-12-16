@@ -22,7 +22,7 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 
 ## Modi und Charakter
 
-Organisch: Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Organisch: Zellnebel (Membranen treiben aus der Mitte, gespiegelt, Fasern, Plasmakern), Plasmafasern (gespiegelte Lichtfäden aus dem Kern), Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
 Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:
@@ -85,7 +85,7 @@ Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet
 
 ## Performance
 
-Die Szene wird intern mit höchstens 1280×720 gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
+Bildqualität im Steuerpult (Karte Ausgabe): Weich 720p, Scharf 1080p (Standard), Maximal. Die Szene wird intern höchstens so groß gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
 
 ## Sicherheit
 

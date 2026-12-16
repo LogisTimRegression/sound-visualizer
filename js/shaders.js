@@ -5,6 +5,8 @@ SV.MODES = [
   // kind: 'org' = organisch, 'geo' = geometrisch (Schalter "Charakter" im Steuerpult)
   { id: 'river',  name: 'Fluss',         key: '1', kind: 'org', energetic: false, hint: 'Fließende Lichtströme' },
   { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
+  { id: 'cells',  name: 'Zellnebel',     key: 'o', kind: 'org', energetic: false, hint: 'Membranen treiben aus der Mitte, Fasern, Plasmakern' },
+  { id: 'fibers', name: 'Plasmafasern',  key: 'p', kind: 'org', energetic: true,  hint: 'Gespiegelte Lichtfäden und Adern aus dem Kern' },
   { id: 'prism',  name: 'Gegenlicht',    key: 'g', kind: 'org', energetic: false, hint: 'Prismen-Lichtfächer hinter Schattenformen' },
   { id: 'rays',   name: 'Lichtschein',   key: '3', kind: 'org', energetic: true,  hint: 'Weiche Strahlen durch Dunst' },
   { id: 'aurora', name: 'Polarlicht',    key: '4', kind: 'org', energetic: false, hint: 'Wehende Lichtvorhänge' },
@@ -343,6 +345,79 @@ void main(){
 `;
 
 SV.SHADERS = {
+  // Kosmische Drift: Zellmembranen, die aus der Mitte heraustreiben, gespiegelt, feine Fasern, Plasmakern
+  cells: `
+vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+// Voronoi: x = Abstand naechster Punkt, y = Abstand zweitnaechster, z = Zell-Zufallswert
+vec3 vor(vec2 x){
+  vec2 n = floor(x), f = fract(x);
+  float d1 = 8.0, d2 = 8.0, id = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = h22(n + g);
+    o = 0.5 + 0.38 * sin(uTime * 0.25 + 6.2831 * o);
+    float d = length(g + o - f);
+    if (d < d1) { d2 = d1; d1 = d; id = hash(n + g); } else if (d < d2) d2 = d;
+  }
+  return vec3(d1, d2, id);
+}
+vec3 scene(vec2 uv, vec2 p){
+  vec2 m = vec2(abs(p.x), p.y);                      // Spiegelachse senkrecht
+  float r = length(m) + 1e-4;
+  float a = atan(m.y, m.x);
+  float t = uBeatT * 0.06 + uTime * 0.02;
+  // log-polar: Zellen wandern gleichmaessig nach aussen und werden dabei groesser
+  float lr = log(r);
+  vec2 q = vec2(a * 4.2, lr * 4.2 - t * 3.0);
+  q += 0.45 * vec2(fbm(q * 0.4 + t), fbm(q * 0.4 - t + 4.0));
+  vec3 v1 = vor(q);
+  vec3 v2 = vor(q * 2.3 + 7.1);
+  float wv = 0.4 + 0.8 * vnoise(q * 0.7 + t);                                // Membran mal kraeftig, mal kaum
+  float wall = (1.0 - smoothstep(0.0, 0.035 + 0.03 * uBass, v1.y - v1.x)) * wv;
+  float glow = (1.0 - smoothstep(0.0, 0.25, v1.y - v1.x)) * wv * 0.25;
+  float wall2 = 1.0 - smoothstep(0.0, 0.05, v2.y - v2.x);
+  float inner = smoothstep(0.0, 0.6, v1.x);
+  // feine Fasern radial
+  float fib = pow(vnoise(vec2(a * 90.0, lr * 2.0 - t * 3.0)), 6.0) * 1.6 + pow(vnoise(vec2(a * 210.0 + 3.0, lr * 4.0 - t * 4.0)), 10.0) * 2.0;
+  // Ring-Dichte: Struktur zwischen Kern und Rand am dichtesten
+  float band = smoothstep(0.05, 0.25 + 0.1 * uBass, r) * smoothstep(1.4, 0.45, r);
+  float core = exp(-r * (9.0 - 4.0 * uBass)) * (0.6 + 1.2 * uLevel + 0.8 * uPulse);
+  float eye = exp(-pow((r - 0.06 - 0.03 * uBass) * 60.0, 2.0));
+  vec3 cWall = mix(uC1, uC2, smoothstep(0.6, 0.15, r) * 0.8 + 0.2 * v1.z);
+  vec3 col = uC0 * 0.25 * (1.0 - r * 0.5);
+  col += mix(uC0, uC1, 0.5) * (1.0 - inner) * 0.35 * band;
+  col += cWall * (wall + glow) * band * (0.9 + 0.6 * uMid);
+  col += mix(uC1, vec3(1.0), 0.2) * wall2 * band * 0.35;
+  col += mix(uC1, uC2, 0.5) * fib * band * (0.4 + 0.8 * uHigh);
+  col += mix(uC2, vec3(1.0), 0.45) * core;
+  col += uC2 * eye * 0.6;
+  return col * (0.85 + 0.3 * uLevel);
+}`,
+
+  // Plasmafasern: gespiegelte, verzweigte Lichtfaeden und Adern, die aus einem leuchtenden Kern in den Raum greifen
+  fibers: `
+float ridge(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * (1.0 - abs(vnoise(p) * 2.0 - 1.0)); p = p * 2.07 + vec2(3.1, 1.7); a *= 0.5; } return s; }
+vec3 scene(vec2 uv, vec2 p){
+  vec2 m = vec2(abs(p.x), abs(p.y) * 0.9 + p.y * 0.1);   // fast vierfach gespiegelt
+  float r = length(m) + 1e-4;
+  float a = atan(m.y, m.x);
+  float t = uBeatT * 0.05 + uTime * 0.015;
+  float lr = log(r);
+  vec2 q = vec2(a * 1.8, lr * 1.2 - t);
+  vec2 w = vec2(fbm(q * 1.3 + t * 0.5), fbm(q * 1.3 - t * 0.4 + 5.0));
+  float rg = ridge(q * 2.2 + w * 1.6);
+  float lines = pow(rg, 7.0) * 2.6;                      // duenne helle Faeden
+  float veins = pow(ridge(q * 4.5 + w * 2.5 + 9.0), 10.0) * 1.8;
+  float cloud = fbm(q * 1.5 + w * 2.0);
+  float reach = smoothstep(0.02, 0.18, r) * smoothstep(1.3 + 0.3 * uLevel, 0.2, r);
+  float core = exp(-r * (7.0 - 3.0 * uBass)) * (0.7 + uLevel + 0.8 * uPulse);
+  vec3 col = uC0 * 0.3 + mix(uC0, uC1, cloud) * cloud * 0.45 * reach;
+  col += mix(uC1, uC2, pow(rg, 3.0)) * lines * reach * (0.8 + 0.7 * uMid);
+  col += mix(uC2, vec3(1.0), 0.3) * veins * reach * (0.5 + 0.8 * uHigh);
+  col += mix(uC2, vec3(1.0), 0.5) * core;
+  return col;
+}`,
+
   // Vorbild: Hand vor einem Scheinwerfer, Regenbogen-Strahlen faechern zwischen den Fingern auf
   prism: `
 float segD(vec2 q, vec2 a, vec2 b){ vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
