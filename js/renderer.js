@@ -331,7 +331,8 @@ window.SV = window.SV || {};
       const CW = this.canvas.width, CH = this.canvas.height;
       this._adapt(dt);
       // interne Aufloesung: weiche Bilder brauchen keine volle Pixelzahl, hochskaliert wird linear
-      const maxPx = SV.theme.render.maxRenderPixels || 1280 * 720;
+      const Q = SV.theme.render.quality || {};
+      const maxPx = Q[s.quality] || SV.theme.render.maxRenderPixels || 1280 * 720;
       let sc = this.scale * Math.min(1, Math.sqrt(maxPx / (CW * CH)));
       const W = Math.max(16, Math.round(CW * sc)), H = Math.max(16, Math.round(CH * sc));
       this.iw = W;
