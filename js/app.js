@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '17';
+  const BUILD = '18';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -224,7 +224,18 @@
         setStatus(engine.deviceLabel ? 'Hört: ' + engine.deviceLabel.slice(0, 40) : 'Audio an', 'on');
         fillInputs(); // nach der Freigabe gibt es Geraetenamen
       } catch (e) {
-        setStatus('Fehler: ' + (e.name === 'NotAllowedError' ? 'Mikrofon nicht erlaubt' : e.message), 'err');
+        const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const chromeIos = /CriOS|EdgiOS|FxiOS/.test(navigator.userAgent);
+        let msg = e.name + (e.message ? ': ' + e.message : '');
+        if (e.name === 'NotAllowedError') {
+          msg = 'Mikrofon blockiert (NotAllowedError).';
+          if (ios && chromeIos) msg += ' iPad: Einstellungen › Chrome › Mikrofon einschalten, dann neu laden. Oder Safari nutzen.';
+          else if (ios) msg += ' iPad: Einstellungen › Safari › Mikrofon › Fragen, dann neu laden.';
+          else msg += ' Im Schloss-Symbol der Adresszeile Mikrofon erlauben.';
+        } else if (e.name === 'NotFoundError') msg = 'Kein Mikrofon gefunden (NotFoundError).';
+        else if (e.name === 'NotReadableError') msg = 'Mikrofon belegt durch eine andere App (NotReadableError).';
+        setStatus('Fehler: ' + msg, 'err');
+        console.error(e);
       }
     });
     $('selInput').addEventListener('change', () => {
