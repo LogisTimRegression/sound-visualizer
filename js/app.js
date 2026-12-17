@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '18';
+  const BUILD = '19';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -279,7 +279,10 @@
       if (!F.modes[m.id]) continue;
       const b = document.createElement('button');
       b.className = 'btn mode';
-      b.innerHTML = '<b>' + m.key.toUpperCase() + ' ' + m.name + '</b><span>' + m.hint + '</span><i class="rot"></i>';
+      const cat = { org: 'organisch', geo: 'geometrisch', clip: 'Clip' }[m.kind] || '';
+      b.title = m.name + ': ' + m.hint;
+      b.innerHTML = '<span class="top"><kbd>' + m.key.toUpperCase() + '</kbd><b>' + m.name.replace(/^Clip:\s*/, '') + '</b></span>'
+        + '<span class="sub"><small class="cat ' + m.kind + '">' + cat + '</small><i class="rot" title="In Autopilot-Rotation"></i></span>';
       b.addEventListener('click', e => {
         if (e.target.classList.contains('rot')) {
           s.rotation[m.id] = s.rotation[m.id] === false;
@@ -360,10 +363,10 @@
 
     /* --- Bildqualitaet: Obergrenze der internen Aufloesung (die automatische Anpassung haelt trotzdem ~60 fps) --- */
     const qBtns = {};
-    for (const [id, label] of [['soft', 'Weich 720p'], ['sharp', 'Scharf 1080p'], ['max', 'Maximal']]) {
+    for (const [id, label, sub] of [['soft', 'Weich', '720p'], ['sharp', 'Scharf', '1080p'], ['max', 'Maximal', 'volle Auflösung']]) {
       const b = document.createElement('button');
-      b.className = 'btn toggle';
-      b.textContent = label;
+      b.className = 'btn toggle two';
+      b.innerHTML = label + '<small>' + sub + '</small>';
       b.addEventListener('click', () => { s.quality = id; for (const [k, x] of Object.entries(qBtns)) x.classList.toggle('on', k === id); changed(); });
       $('quality').appendChild(b);
       qBtns[id] = b;

@@ -7,7 +7,10 @@ SV.theme = {
     bg: '#0b0c10', panel: '#15171e', panel2: '#1e2130', line: '#2a2e3d',
     text: '#e8e8ee', muted: '#8a8fa0', accent: '#7c5cff', accent2: '#00d4c8',
     danger: '#ff4d5e', warn: '#ffb020', ok: '#2ecc71',
-    radius: '10px', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+    radius: '10px', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    // Layout des Steuerpults: Karten fliessen in Spalten dieser Mindestbreite (Handy 1, iPad 2-3, Laptop 3-5)
+    colWidth: '300px', gap: '12px',
+    modeTile: '128px'        // Mindestbreite einer Modus-Kachel
   },
 
   // Feste Paletten: je drei Farben (dunkel, mittel, Akzent)
