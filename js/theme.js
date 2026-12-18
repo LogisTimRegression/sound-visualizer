@@ -10,6 +10,8 @@ SV.theme = {
     radius: '10px', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     // Layout des Steuerpults: Karten fliessen in Spalten dieser Mindestbreite (Handy 1, iPad 2-3, Laptop 3-5)
     colWidth: '300px', gap: '12px',
+    pvCol: '46%',            // Breite der Spalte oben rechts (Vorschau + Stil)
+    pvReserve: '520px',      // so viel Hoehe bleibt neben der Vorschau frei (Kopfzeile, Stil) -> Vorschau waechst nicht aus dem Bild
     modeTile: '128px'        // Mindestbreite einer Modus-Kachel
   },
 

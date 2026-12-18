@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '19';
+  const BUILD = '20';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -147,7 +147,7 @@
     panel.classList.remove('hidden');
     $('build').textContent = 'Version ' + BUILD;
     const changed = () => saveState(s);
-    let outAliveAt = 0, outFps = 0;
+    let outAliveAt = 0, outFps = 0, pvFull = false;
 
     // Renderer: Solo = Vollbild-Buehne, Steuerpult = Vorschau
     let renderer = null;
@@ -169,6 +169,24 @@
       panel.classList.remove('hidden'); // beim Start offen, damit Audio gestartet werden kann
     } else if (F.preview) {
       renderer = new SV.Renderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput, clips: deck });
+      // Vorschau im Vollbild (v.a. Handy ohne Ausgabefenster). iPhone kennt kein Element-Vollbild -> fixierte Ebene reicht.
+      const pv = $('secPreview');
+      const setFull = on => {
+        pv.classList.toggle('full', on);
+        $('btnPvFull').textContent = on ? 'Schließen' : 'Vollbild';
+        renderer.pixelRatio = on ? T.render.outputPixelRatio : T.render.previewPixelRatio;
+        pvFull = on;
+      };
+      $('btnPvFull').addEventListener('click', () => {
+        const on = !pvFull;
+        setFull(on);
+        const d = document, inFs = d.fullscreenElement || d.webkitFullscreenElement;
+        if (on && !inFs) { const fn = pv.requestFullscreen || pv.webkitRequestFullscreen; if (fn) try { const r = fn.call(pv); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+        else if (!on && inFs) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      });
+      const fsOff = () => { if (pvFull && !(document.fullscreenElement || document.webkitFullscreenElement)) setFull(false); };
+      document.addEventListener('fullscreenchange', fsOff);
+      document.addEventListener('webkitfullscreenchange', fsOff);
     } else {
       $('secPreview').classList.add('hidden');
     }
@@ -702,7 +720,7 @@
         const alive = now - outAliveAt < 2500;
         $('outState').textContent = alive ? '· Ausgabefenster verbunden (' + outFps + ' fps), Vorschau gedrosselt' : '· kein Ausgabefenster offen';
         // GPU dem Ausgabefenster ueberlassen
-        if (renderer) renderer.maxFps = alive ? 12 : 0;
+        if (renderer) renderer.maxFps = alive && !pvFull ? 12 : 0;
       }
       requestAnimationFrame(ui);
     }
