@@ -31,45 +31,80 @@ body.hide-cursor, body.hide-cursor * { cursor: none !important; }
 .pill.on { background: rgba(46, 204, 113, .15); color: var(--ok); }
 .pill.err { background: rgba(255, 77, 94, .15); color: var(--danger); }
 
-/* Aufbau (breite Bildschirme ab 760 px):
-   oben links Audio/Analyse/Farbe/Sog (fliessen in Spalten), oben rechts Vorschau + Stil,
-   Mitte Modi und Ausgabe je halbe Breite, unten Clips ueber die volle Breite.
-   Schmal (Handy): eine Spalte, Reihenfolge Vorschau, Stil, Modi, Ausgabe, Audio, Analyse, Farbe, Sog, Clips. */
-.layout { display: flex; flex-direction: column; gap: var(--gap); }
-.zone.top { display: grid; gap: var(--gap); align-items: start;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, min(var(--pvCol), calc((100vh - var(--pvReserve)) * 16 / 9)));
-  grid-template-areas: "audio color right" "flow flow right"; }
-.zone-left { display: contents; }
-#secAudio { grid-area: audio; } #secColor { grid-area: color; } #secFlow { grid-area: flow; }
-.zone-right { grid-area: right; display: flex; flex-direction: column; gap: var(--gap); }
-#secAudio, #secColor { align-self: stretch; }
-@media (min-width: 1100px) {
-  #secFlow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; align-content: start; }
-  #secFlow > h2, #secFlow > p { grid-column: 1 / -1; }
+/* Aufbau: Der erste Bildschirm hat feste Hoehe (Viewport minus Kopfzeile). Jede Spalte ist ein Stapel,
+   die letzte Karte einer Spalte fuellt den Rest -> alle Karten enden buendig, nichts muss gescrollt werden.
+   Passt Inhalt nicht, scrollt er innerhalb der Karte. Darunter (nach dem Scrollen) folgt der Rest.
+   - breit (>= 1500 px quer): Modi | Ausgabe + Sog | Audio + Farbe | Vorschau + Stil
+   - mittel (1100-1499 px quer, Laptop, iPad quer): Modi | Ausgabe + Sog | Vorschau + Stil, darunter Audio + Farbe
+   - hochkant / schmal (760-1099 px): oben Stil | Vorschau, darunter Modi | Ausgabe + Sog
+   - Handy (< 760 px): eine Spalte ohne feste Hoehe */
+.layout { display: grid; gap: var(--gap);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: max(var(--screenMin), calc(100vh - var(--hdrH))) auto;
+  grid-template-rows: max(var(--screenMin), calc(100dvh - var(--hdrH))) auto;
+  grid-template-areas: "modes out audio pv" "clips clips clips clips"; }
+.c-modes { grid-area: modes; } .c-out { grid-area: out; } .c-audio { grid-area: audio; } .c-pv { grid-area: pv; } #secClips { grid-area: clips; }
+.col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+.col > .card { flex: none; }
+.col > .card:last-child { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; margin: 0; min-width: 0; }
+
+/* Modi: Kacheln wachsen mit der verfuegbaren Hoehe, bei Platzmangel scrollt nur die Kachelflaeche */
+#secModes { overflow: hidden; }
+#secModes .modes { flex: 1 1 0; min-height: 0; overflow-y: auto; grid-auto-rows: minmax(46px, 1fr); align-content: stretch; }
+/* Stil-Knoepfe fuellen ihre Karte */
+#secStyle .styles { flex: 1 1 auto; grid-auto-rows: minmax(44px, 1fr); max-height: 300px; }
+
+@media (min-width: 1100px) and (max-width: 1499px) {
+  .layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "modes out pv" "audio audio audio" "clips clips clips"; }
+  .c-audio { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .c-audio > .card:last-child { overflow: visible; }
 }
-/* iPad hochkant und kleine Fenster: zwei Spalten, Vorschau + Stil rechts neben Audio */
 @media (min-width: 760px) and (max-width: 1099px) {
-  .zone.top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "audio right" "color flow"; }
-  #secAudio, #secColor, #secFlow { align-self: stretch; }
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto max(var(--screenMin), calc(100vh - var(--hdrH) - var(--pvRowH))) auto auto;
+    grid-template-rows: auto max(var(--screenMin), calc(100dvh - var(--hdrH) - var(--pvRowH))) auto auto;
+    grid-template-areas: "pv pv" "modes out" "audio audio" "clips clips"; }
+  .c-pv { flex-direction: row-reverse; height: var(--pvRowH); }
+  .c-pv > .card { flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .c-pv #preview { height: 100%; min-height: 0; aspect-ratio: auto; }
+  .c-pv .pv { flex: 1; min-height: 0; }
+  #secStyle .styles { max-height: none; }
+  #secStyle > p { display: none; }
+  .c-audio { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .c-audio > .card:last-child { overflow: visible; }
 }
-.zone.mid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: start; container-type: inline-size; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px;
-  break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; margin: 0; min-width: 0; }
-/* breite Mitte: Regler der Ausgabe zweispaltig */
-@container (min-width: 1000px) {
-  #secOut { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; align-content: start; }
-  #secOut > h2, #secOut > .segs, #secOut > .row.big, #secOut > p { grid-column: 1 / -1; }
+/* Ausgabe zweispaltig, wenn die Spalte breit genug ist */
+.og { display: flex; flex-direction: column; gap: 8px; }
+@container (min-width: 340px) {
+  .og { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
 }
+#secOut, #secFlow { container-type: inline-size; }
 /* Clips unten: Inhalt in Spalten */
 @media (min-width: 760px) {
   #secClips { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--colWidth), 1fr)); gap: 10px 18px; align-content: start; }
   #secClips > h2, #secClips > .clips, #secClips > p { grid-column: 1 / -1; }
 }
 @media (max-width: 759px) {
-  .zone.top, .zone.mid, .zone-left, .zone-right { display: contents; }
-  #secPreview { order: 1; } #secStyle { order: 2; } #secModes { order: 3; } #secOut { order: 4; }
-  #secAudio { order: 5; } #secColor { order: 7; } #secFlow { order: 8; } #secClips { order: 9; }
+  .layout { display: flex; flex-direction: column; }
+  .col { display: contents; }
+  .col > .card, .col > .card:last-child { flex: none; overflow: visible; min-height: auto; }
+  #secModes { overflow: visible; }
+  #secPreview { order: 1; } #secStyle { order: 2; } #secModes { order: 3; } #secOut { order: 4; } #secFlow { order: 5; }
+  #secAudio { order: 6; } #secColor { order: 7; } #secClips { order: 8; }
+  #secModes .modes { flex: none; overflow: visible; grid-auto-rows: 52px; }
+  #secStyle .styles { max-height: none; }
 }
+
+/* Niedrige Bildschirme: Erklaertexte auf dem ersten Bildschirm ausblenden */
+@media (min-width: 760px) and (max-height: 820px) {
+  .c-modes p.muted, .c-out p.muted, .c-pv p.muted { display: none; }
+  .col .row.big .btn { min-height: 48px; }
+}
+/* Kompakte Regler auf dem ersten Bildschirm */
+.col .slider { gap: 0 8px; font-size: 13px; }
+.col .slider input { height: 22px; }
 
 /* Einklappbare Karte (Analyse) */
 #secAnalysis { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
@@ -135,7 +170,7 @@ select { background: var(--panel2); color: var(--text); border: 1px solid var(--
 
 /* Modus-Kacheln: alle gleich gross, Name einzeilig, darunter klein die Kategorie */
 .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--modeTile), 1fr)); gap: 6px; }
-.mode { min-width: 0; height: 56px; padding: 7px 8px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+.mode { min-width: 0; min-height: 0; padding: 7px 8px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .mode .top, .mode .sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mode kbd { flex: none; font: inherit; font-size: 10px; font-weight: 600; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 4px; background: var(--bg); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
 .mode b { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
