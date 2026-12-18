@@ -123,7 +123,8 @@ window.SV = window.SV || {};
       this.rateT += dt;
       if (this.rateT > 2) {
         this.rateT = 0;
-        let r = s.clipSpeed || 1;
+        const own = this.cur && s.clipCfg && s.clipCfg[this.cur.clip.key];
+        let r = (own && own.speed) || s.clipSpeed || 1;   // eigenes Tempo des Clips, sonst globaler Regler
         if (s.clipReact && f && f.active && !f.silent) r *= C.rateMin + (C.rateMax - C.rateMin) * Math.min(1, f.arousal || 0);
         r = Math.round(r * 20) / 20;
         if (Math.abs((this.rate || 1) - r) >= 0.05) {

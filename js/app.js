@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '21';
+  const BUILD = '22';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -68,7 +68,7 @@
     return d;
   }
   function saveState(s) {
-    const { strobe, blackout, styleId, styleP, accentHue, clipCount, clipKey, ...keep } = s;
+    const { strobe, blackout, styleId, styleP, accentHue, clipCount, clipKey, clipLook, ...keep } = s;
     try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
   }
 
@@ -347,9 +347,28 @@
 
     function setMode(id, manual) {
       if (!F.modes[id]) return;
+      // Clip-Modus von Hand gewaehlt = Darstellung des laufenden Clips festlegen
+      const m = SV.MODES.find(x => x.id === id);
+      if (manual && m && m.kind === 'clip' && s.clipKey) { setClipCfg(s.clipKey, 'look', id); s.clipLook = id; }
       s.mode = id;
       if (manual) pilot.reset();
     }
+
+    /* --- Einstellungen je Clip (gemerkt ueber Dateiname + Groesse) ---
+       look: feste Darstellung (einer der Clip-Modi), style: nur in diesem Stil ('' = alle),
+       speed: eigenes Abspieltempo (0 = globaler Regler), bg: auch als Hintergrund unter anderen Modi */
+    if (!s.clipCfg || typeof s.clipCfg !== 'object') s.clipCfg = {};
+    const CLIP_LOOKS = SV.MODES.filter(m => m.kind === 'clip' && F.modes[m.id]);
+    const getClipCfg = key => (key && s.clipCfg[key]) || {};
+    function setClipCfg(key, k, v) { if (!key) return; (s.clipCfg[key] = s.clipCfg[key] || {})[k] = v; changed(); }
+    function clipLookOf(key) {
+      const c = getClipCfg(key);
+      if (c.look && CLIP_LOOKS.some(m => m.id === c.look)) return c.look;
+      // ohne Einstellung: feste, aus dem Namen abgeleitete Darstellung (nie wechselnd)
+      let h = 0; for (const ch of String(key || '')) h = (h * 31 + ch.charCodeAt(0)) | 0;
+      return CLIP_LOOKS.length ? CLIP_LOOKS[Math.abs(h) % CLIP_LOOKS.length].id : null;
+    }
+    const clipFitsStyle = c => { const st = getClipCfg(c.key).style; return !st || st === s.styleId; };
     if (!F.autopilot) { $('btnAuto').classList.add('hidden'); $('selBars').parentElement.classList.add('hidden'); }
     $('btnAuto').addEventListener('click', () => { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); });
     $('selBars').value = String(s.autopilotBars);
@@ -476,14 +495,19 @@
 
     /* --- Clips --- */
     const clipBtns = {};
+    const ceLook = {};
     let clipBeat = null, clipBeats = 0, clipSince = performance.now(), clipFactor = 1;
     const rollClip = () => { const r = Math.random(), ch = s.chaos == null ? 0.4 : s.chaos; clipFactor = r < ch * 0.3 ? 0.5 : r > 1 - ch * 0.3 ? 2 : 1; };
     function nextClip(manual) {
       if (!deck || deck.clips.length < 2) return;
       const i = deck.clips.findIndex(c => c.key === s.clipKey);
-      for (let j = 1; j <= deck.clips.length; j++) {
-        const c = deck.clips[(i + j) % deck.clips.length];
-        if (!c.failed) { s.clipKey = c.key; break; }
+      let found = false;
+      for (const strict of [true, false]) {          // zuerst nur Clips, die zum aktuellen Stil passen
+        for (let j = 1; j <= deck.clips.length && !found; j++) {
+          const c = deck.clips[(i + j) % deck.clips.length];
+          if (!c.failed && (!strict || clipFitsStyle(c))) { s.clipKey = c.key; found = true; }
+        }
+        if (found) break;
       }
       clipBeats = 0; clipSince = performance.now();
       if (manual) refresh();
@@ -502,11 +526,11 @@
       for (const k of Object.keys(clipBtns)) delete clipBtns[k];
       for (const c of deck.clips) {
         const b = document.createElement('button');
-        b.className = 'btn clip';
-        b.innerHTML = '<b></b><span class="x" title="Entfernen">×</span>';
+        b.className = 'btn cchip';
+        b.title = c.name;
+        b.innerHTML = '<b></b><small></small>';
         b.querySelector('b').textContent = c.name;
-        b.addEventListener('click', e => {
-          if (e.target.classList.contains('x')) { deck.remove(c.key); return; }
+        b.addEventListener('click', () => {
           s.clipKey = c.key; clipBeats = 0; clipSince = performance.now();
           refresh();
         });
@@ -595,7 +619,7 @@
         const cur = SV.MODES.find(m => m.id === s.mode);
         if (s.clipsOn && deck.clips.length) {
           if (s.autopilot) pilot.force = true;
-          else { const cm = SV.MODES.find(m => m.kind === 'clip' && SV.modeAllowed(m, s)); if (cm) setMode(cm.id, true); }
+          else { const id = clipLookOf(s.clipKey); if (id) setMode(id, false); }
         } else if (!SV.modeAllowed(cur, s)) {
           const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true);
         }
@@ -621,12 +645,58 @@
         });
         $('speedPresets').appendChild(b);
       }
+      // Editor fuer den ausgewaehlten Clip
+      for (const m of CLIP_LOOKS) {
+        const b = document.createElement('button');
+        b.className = 'btn toggle';
+        b.textContent = m.name.replace(/^Clip:\s*/, '');
+        b.title = m.hint;
+        b.addEventListener('click', () => {
+          setClipCfg(s.clipKey, 'look', m.id); s.clipLook = m.id;
+          const cur = SV.MODES.find(x => x.id === s.mode);
+          if (cur && cur.kind === 'clip') setMode(m.id, false);
+          refresh();
+        });
+        $('ceLook').appendChild(b);
+        ceLook[m.id] = b;
+      }
+      $('ceLook').style.gridTemplateColumns = 'repeat(' + Math.max(1, CLIP_LOOKS.length) + ', 1fr)';
+      const ceStyle = $('ceStyle');
+      for (const id of [''].concat(Object.keys(T.styles))) {
+        const o = document.createElement('option');
+        o.value = id; o.textContent = id ? T.styles[id].name : 'alle';
+        ceStyle.appendChild(o);
+      }
+      ceStyle.addEventListener('change', () => { setClipCfg(s.clipKey, 'style', ceStyle.value); refresh(); });
+      $('ceBg').addEventListener('click', () => { setClipCfg(s.clipKey, 'bg', getClipCfg(s.clipKey).bg === false); refresh(); });
+      $('ceRemove').addEventListener('click', () => { if (s.clipKey) deck.remove(s.clipKey); });
+      $('inCeSpeed').addEventListener('input', () => {
+        const v = parseFloat($('inCeSpeed').value);
+        setClipCfg(s.clipKey, 'speed', v < 0.1 ? 0 : v);
+        deck.rateT = 99; refresh();
+      });
     } else {
       $('secClips').classList.add('hidden');
     }
     function refreshClips() {
       if (!deck) return;
-      for (const [k, b] of Object.entries(clipBtns)) b.classList.toggle('on', s.clipKey === k);
+      const lookName = id => { const m = SV.MODES.find(x => x.id === id); return m ? m.name.replace(/^Clip:\s*/, '') : ''; };
+      for (const [k, b] of Object.entries(clipBtns)) {
+        b.classList.toggle('on', s.clipKey === k);
+        const c = getClipCfg(k);
+        b.querySelector('small').textContent = lookName(clipLookOf(k)) + (c.style && T.styles[c.style] ? ' · ' + T.styles[c.style].name : '');
+      }
+      const sel = s.clipKey && deck.get(s.clipKey);
+      $('clipEdit').classList.toggle('hidden', !sel);
+      if (sel) {
+        const c = getClipCfg(s.clipKey), look = clipLookOf(s.clipKey);
+        $('ceName').textContent = sel.name;
+        for (const [id, b] of Object.entries(ceLook)) b.classList.toggle('on', id === look);
+        $('ceStyle').value = c.style || '';
+        $('ceBg').classList.toggle('on', c.bg !== false);
+        $('inCeSpeed').value = c.speed || 0;
+        $('oCeSpeed').textContent = c.speed ? '×' + c.speed.toFixed(2) : 'wie oben';
+      }
       $('btnClipAuto').classList.toggle('on', s.clipAuto);
       $('btnClipReact').classList.toggle('on', s.clipReact);
       $('btnClipOnly').classList.toggle('on', s.clipOnly);
@@ -691,6 +761,10 @@
       }
       s.styleP = st.p;
       engine.setTempoRange(st.p.bpm);
+      // Ein Clip hat genau eine Darstellung: Clip-Modus immer an den laufenden Clip koppeln
+      s.clipLook = clipLookOf(s.clipKey);
+      { const cm = SV.MODES.find(x => x.id === s.mode);
+        if (cm && cm.kind === 'clip' && s.clipLook && s.mode !== s.clipLook) { setMode(s.clipLook, false); refresh(); } }
       if (s.autopilot && F.autopilot) {
         const next = pilot.update(f, s, dt);
         if (next) { setMode(next, false); refresh(); }

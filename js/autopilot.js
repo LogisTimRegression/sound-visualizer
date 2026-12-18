@@ -46,7 +46,8 @@ window.SV = window.SV || {};
       if (!change && now - this.since > fallbackMs) change = true;
       if (!change) return null;
 
-      const enabled = SV.MODES.filter(m => SV.modeAllowed(m, s) && s.rotation[m.id] !== false && m.id !== s.mode);
+      const enabled = SV.MODES.filter(m => SV.modeAllowed(m, s) && s.rotation[m.id] !== false && m.id !== s.mode
+        && (m.kind !== 'clip' || !s.clipLook || m.id === s.clipLook));   // Clip nur in seiner eigenen Darstellung
       if (!enabled.length) return null;
       const ar = f.arousal == null ? 0.5 : f.arousal;
       const sp = s.styleP || SV.theme.styleNeutral;

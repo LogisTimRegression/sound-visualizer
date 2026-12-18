@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="21">
+<meta name="sv-build" content="22">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=21">
+<link rel="stylesheet" href="css/app.css?v=22">
 </head>
 <body>
 
@@ -175,6 +175,17 @@
         <button id="btnClipOnly" class="btn toggle">Nur Clip-Modi</button>
       </div>
       <div class="clips" id="clipList"></div>
+      <!-- Ausgewaehlten Clip einstellen: eine feste Darstellung, Stil, Tempo, Hintergrund -->
+      <div class="clip-edit hidden" id="clipEdit">
+        <div class="ce-head"><span class="muted small">Clip einstellen</span><b id="ceName"></b><button id="ceRemove" class="btn">Entfernen</button></div>
+        <div class="segs" id="ceLook"></div>
+        <div class="ce-row">
+          <label class="inline">Stil <select id="ceStyle"></select></label>
+          <button id="ceBg" class="btn toggle">Auch als Hintergrund</button>
+        </div>
+        <label class="slider">Tempo dieses Clips <output id="oCeSpeed"></output>
+          <input id="inCeSpeed" type="range" min="0" max="4" step="0.05"></label>
+      </div>
       <div class="row">
         <button id="btnClipAuto" class="btn toggle">Clip-Wechsel</button>
         <label class="inline">alle <select id="selClipBars"></select> Takte</label>
@@ -190,22 +201,22 @@
         <input id="inClipSpeed" type="range" min="0.1" max="4" step="0.05"></label>
       <div class="row presets" id="speedPresets"></div>
       <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
-      <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
+      <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt. Jeder Clip hat eine feste Darstellung: Clip antippen und unter „Clip einstellen“ wählen. Mit „Stil“ läuft ein Clip nur in diesem Stil.</p>
     </section>
   </div>
 
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=21"></script>
-<script src="js/theme.js?v=21"></script>
-<script src="js/safety.js?v=21"></script>
-<script src="js/audio.js?v=21"></script>
-<script src="js/shaders.js?v=21"></script>
-<script src="js/clips.js?v=21"></script>
-<script src="js/renderer.js?v=21"></script>
-<script src="js/autopilot.js?v=21"></script>
-<script src="js/style.js?v=21"></script>
-<script src="js/app.js?v=21"></script>
+<script src="js/flags.js?v=22"></script>
+<script src="js/theme.js?v=22"></script>
+<script src="js/safety.js?v=22"></script>
+<script src="js/audio.js?v=22"></script>
+<script src="js/shaders.js?v=22"></script>
+<script src="js/clips.js?v=22"></script>
+<script src="js/renderer.js?v=22"></script>
+<script src="js/autopilot.js?v=22"></script>
+<script src="js/style.js?v=22"></script>
+<script src="js/app.js?v=22"></script>
 </body>
 </html>
