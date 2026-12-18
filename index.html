@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="19">
+<meta name="sv-build" content="20">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=19">
+<link rel="stylesheet" href="css/app.css?v=20">
 </head>
 <body>
 
@@ -49,7 +49,9 @@
     </div>
   </header>
 
-  <div class="grid">
+  <div class="layout">
+    <div class="zone top">
+      <div class="zone-left">
     <!-- Audio -->
     <section class="card" id="secAudio">
       <h2>Audioquelle</h2>
@@ -61,40 +63,64 @@
         <input id="inGain" type="range" min="0.1" max="8" step="0.05"></label>
       <label class="slider">Beat-Empfindlichkeit <output id="oSens"></output>
         <input id="inSens" type="range" min="0.4" max="2.5" step="0.05"></label>
-      <div class="meter-db"><span>Pegel</span><div class="dbbar"><i id="dbFill"></i></div><output id="oDb"></output></div>
-      <p class="muted small" id="audioHint">Windows: Für Spotify auf demselben Rechner „Stereomix“ oder „CABLE Output“ wählen. DJ-Pult: Booth/Rec-Out über ein USB-Audiointerface.</p>
-    </section>
-
-    <!-- Analyse -->
-    <section class="card" id="secAnalysis">
-      <h2>Analyse</h2>
       <div class="bpmrow">
         <div class="bpm"><span id="oBpm">--</span><small>BPM</small></div>
         <div id="beatLamp" class="lamp"></div>
-        <div class="conf"><small>Sicherheit</small><div class="mini"><i id="confFill"></i></div></div>
         <button id="btnTap" class="btn">Tap</button>
         <button id="btnLock" class="btn toggle">Lock</button>
       </div>
-      <div class="meters" id="meters"></div>
-      <div class="mood">
-        <div><small>Energie</small><div class="mini"><i id="arFill"></i></div></div>
-        <div><small>Klang hell</small><div class="mini"><i id="brFill"></i></div></div>
-      </div>
+      <div class="meter-db"><span>Pegel</span><div class="dbbar"><i id="dbFill"></i></div><output id="oDb"></output></div>
+      <p class="muted small" id="audioHint">Windows: Für Spotify auf demselben Rechner „Stereomix“ oder „CABLE Output“ wählen. DJ-Pult: Booth/Rec-Out über ein USB-Audiointerface.</p>
+      <details class="fold" id="secAnalysis">
+        <summary><h2>Analyse</h2><span class="muted small">Erkennung prüfen</span></summary>
+        <div class="conf"><small>Tempo-Sicherheit</small><div class="mini"><i id="confFill"></i></div></div>
+        <div class="meters" id="meters"></div>
+        <div class="mood">
+          <div><small>Energie</small><div class="mini"><i id="arFill"></i></div></div>
+          <div><small>Klang hell</small><div class="mini"><i id="brFill"></i></div></div>
+        </div>
+        <p class="muted small">Zeigt, was die Automatik hört: Spektrum, wie sicher das Tempo erkannt ist, Energie und Klangfarbe. Daraus wählen Autopilot, Stil-Erkennung und Farbe nach Stimmung.</p>
+      </details>
     </section>
-
+    <!-- Farbe -->
+    <section class="card" id="secColor">
+      <h2>Farbe</h2>
+      <div class="row"><button id="btnAutoPal" class="btn toggle">Farbe nach Stimmung</button></div>
+      <div class="palettes" id="palettes"></div>
+      <label class="slider">Farbton <output id="oHue"></output>
+        <input id="inHue" type="range" min="-180" max="180" step="1"></label>
+      <label class="slider">Sättigung <output id="oSat"></output>
+        <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
+    </section>
+    <!-- Sog: Ebenen und Zufall -->
+    <section class="card" id="secFlow">
+      <h2>Sog</h2>
+      <label class="slider">Regenscheibe <output id="oRain"></output>
+        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Partikel <output id="oParts"></output>
+        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Zufall (berechenbar … überraschend) <output id="oChaos"></output>
+        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
+        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
+      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
+    </section>
+      </div>
+      <div class="zone-right">
     <!-- Vorschau -->
     <section class="card" id="secPreview">
       <h2>Vorschau <span class="muted small" id="outState"></span></h2>
-      <canvas id="preview"></canvas>
+      <div class="pv"><canvas id="preview"></canvas><button id="btnPvFull" class="btn pv-btn" title="Vorschau im Vollbild">Vollbild</button></div>
     </section>
-
     <!-- Stil -->
     <section class="card" id="secStyle">
       <h2>Stil <span class="muted small" id="styleState"></span></h2>
       <div class="styles" id="styles"></div>
       <p class="muted small">Auto erkennt den Stil aus Tempo, Energie und Rhythmusdichte. Ein fester Stil grenzt die Tempo-Erkennung ein und setzt Modi, Farben, Tempo und Blitze passend.</p>
     </section>
-
+      </div>
+    </div>
+    <div class="zone mid">
     <!-- Modi -->
     <section class="card" id="secModes">
       <h2>Modus</h2>
@@ -107,7 +133,29 @@
       </div>
       <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
     </section>
-
+    <!-- Ausgabe -->
+    <section class="card" id="secOut">
+      <h2>Ausgabe</h2>
+      <div class="segs" id="quality"></div>
+      <label class="slider">Helligkeit <output id="oInt"></output>
+        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
+        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
+      <label class="slider">Reaktion (fließend … direkt) <output id="oReact"></output>
+        <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Bewegung (Wiegen, Pumpen, Explosionen) <output id="oMotion"></output>
+        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
+      <label class="slider">Psychedelik <output id="oTrip"></output>
+        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Beat-Blitze <output id="oFlash"></output>
+        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
+      <div class="row big">
+        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
+        <button id="btnBlack" class="btn toggle danger">Blackout</button>
+      </div>
+      <p class="muted small" id="limitsInfo"></p>
+    </section>
+    </div>
     <!-- Clips -->
     <section class="card" id="secClips">
       <h2>Clips <span class="muted small" id="clipState"></span></h2>
@@ -138,68 +186,20 @@
       <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
       <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt.</p>
     </section>
-
-    <!-- Sog: Ebenen und Zufall -->
-    <section class="card" id="secFlow">
-      <h2>Sog</h2>
-      <label class="slider">Regenscheibe <output id="oRain"></output>
-        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Partikel <output id="oParts"></output>
-        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Zufall (berechenbar … überraschend) <output id="oChaos"></output>
-        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
-        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
-      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
-    </section>
-
-    <!-- Farbe -->
-    <section class="card" id="secColor">
-      <h2>Farbe</h2>
-      <div class="row"><button id="btnAutoPal" class="btn toggle">Farbe nach Stimmung</button></div>
-      <div class="palettes" id="palettes"></div>
-      <label class="slider">Farbton <output id="oHue"></output>
-        <input id="inHue" type="range" min="-180" max="180" step="1"></label>
-      <label class="slider">Sättigung <output id="oSat"></output>
-        <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
-    </section>
-
-    <!-- Ausgabe -->
-    <section class="card" id="secOut">
-      <h2>Ausgabe</h2>
-      <div class="segs" id="quality"></div>
-      <label class="slider">Helligkeit <output id="oInt"></output>
-        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
-        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
-      <label class="slider">Reaktion (fließend … direkt) <output id="oReact"></output>
-        <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Bewegung (Wiegen, Pumpen, Explosionen) <output id="oMotion"></output>
-        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
-      <label class="slider">Psychedelik <output id="oTrip"></output>
-        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Beat-Blitze <output id="oFlash"></output>
-        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
-      <div class="row big">
-        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
-        <button id="btnBlack" class="btn toggle danger">Blackout</button>
-      </div>
-      <p class="muted small" id="limitsInfo"></p>
-    </section>
   </div>
 
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=19"></script>
-<script src="js/theme.js?v=19"></script>
-<script src="js/safety.js?v=19"></script>
-<script src="js/audio.js?v=19"></script>
-<script src="js/shaders.js?v=19"></script>
-<script src="js/clips.js?v=19"></script>
-<script src="js/renderer.js?v=19"></script>
-<script src="js/autopilot.js?v=19"></script>
-<script src="js/style.js?v=19"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/flags.js?v=20"></script>
+<script src="js/theme.js?v=20"></script>
+<script src="js/safety.js?v=20"></script>
+<script src="js/audio.js?v=20"></script>
+<script src="js/shaders.js?v=20"></script>
+<script src="js/clips.js?v=20"></script>
+<script src="js/renderer.js?v=20"></script>
+<script src="js/autopilot.js?v=20"></script>
+<script src="js/style.js?v=20"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>
