@@ -118,6 +118,11 @@ window.SV = window.SV || {};
       this.burstSeed = 0;
       this.lastBurst = 0;
       this.trip = 0;
+      this.dim = 1;
+      this.bgK = 0;
+      this.evo = null;
+      this.hop = null;
+      this.trailBuf = new Float32Array(30).fill(1);
       this.scale = SV.theme.render.startScale || 0.75;
       this.ftAvg = 1 / 60;
       this.adaptT = 0;
@@ -134,7 +139,8 @@ window.SV = window.SV || {};
       const names = ['uRes', 'uTime', 'uBass', 'uLowMid', 'uMid', 'uHigh', 'uLevel', 'uPulse', 'uFlash', 'uPhase', 'uBeat',
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
         'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
-        'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape'];
+        'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape',
+        'uEvoF', 'uEvoP', 'uEvoZ', 'uChar', 'uTrail', 'uLand', 'uScroll'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -197,7 +203,7 @@ window.SV = window.SV || {};
         }
       }
       else pal = (SV.theme.palettes[s.palette] || SV.theme.palettes.Nacht).map(hexToRgb);
-      const hue = (s.hue || 0) + (s.accentHue || 0);
+      const hue = (s.hue || 0) + (s.accentHue || 0) + (this.evo ? this.evo.hue : 0);
       if (hue || s.saturation !== 1) pal = pal.map(c => adjust(c, hue, s.saturation));
       return pal;
     }
@@ -228,10 +234,10 @@ window.SV = window.SV || {};
         this.pulseRaw = 1;
         const every = sp.flashEvery || 1;
         if (!strobe.active && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
-        // kleine Explosion bei hartem Bass, je nach Stil haeufiger
+        // kleine Explosion bei hartem Bass, je nach Stil haeufiger (nur mit flags.bursts)
         const motion = s.motion == null ? 1 : s.motion;
         const chance = (sp.burst || 0) * motion * (0.3 + 0.7 * (f.level || 0)) * (0.3 + 0.7 * (s.reactivity == null ? 0.3 : s.reactivity));
-        if (chance > 0 && (f.bass || 0) > 0.5 && now - this.lastBurst > R.burstMinGapSec * 1000 && Math.random() < chance) {
+        if (SV.flags.bursts && chance > 0 && (f.bass || 0) > 0.5 && now - this.lastBurst > R.burstMinGapSec * 1000 && Math.random() < chance) {
           this.burst = 1;
           this.lastBurst = now;
           this.burstPos = [(Math.random() - 0.5) * 1.0, (Math.random() - 0.5) * 0.6];
@@ -287,13 +293,15 @@ window.SV = window.SV || {};
 
       // Musikalische Zeit: schneller bei mehr Energie
       // Bewegungstempo folgt nur dem langsam geglaetteten Pegel: kein Ruckeln bei jedem Schlag
-      this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.6 + 0.7 * this.sm.slow);
+      this.t += dt * (s.speed || 1) * (sp.speed || 1) * (0.6 + 0.7 * this.sm.slow) * (this.evo ? this.evo.tempo : 1);
 
       // Beat-Zeit: laeuft im Tempo der Musik weiter (ohne Musik ruhig mit 0,5 Beats/s), Bewegungen haengen daran
       const chaos = s.chaos == null ? 0.4 : s.chaos;
       const bps = !idle && (f.bpmConf > 0.2 || f.bpmLocked) ? (f.bpm || 120) / 60 : 0.5;
       this.beatT += dt * bps * Math.min(2, s.speed || 1);
       this._shapes(dt, bps, chaos, newBeat);
+      this._evolve(dt, bps, chaos, s, idle);
+      if (this.cur === 'hopper' || this.prev === 'hopper') this._hopper(dt, bps, newBeat, s, idle);
       this._particles(dt, s, f, newBeat, chaos);
       this.rainT += dt * (0.6 + 0.4 * this.sm.slow) * Math.min(2, s.speed || 1);
 
@@ -388,14 +396,18 @@ window.SV = window.SV || {};
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.tex);
       gl.uniform1i(pr.u.uTex, 0);
       gl.uniform2f(pr.u.uRes, CW, CH);
-      gl.uniform1f(pr.u.uIntensity, (s.intensity == null ? 1 : s.intensity) * this.black * (sp.dim || 1));
+      // Stil-Abdunklung weich nachziehen (Stilwechsel ohne Helligkeitssprung)
+      this.dim += ((sp.dim || 1) - this.dim) * (1 - Math.exp(-dt / 1.5));
+      gl.uniform1f(pr.u.uIntensity, (s.intensity == null ? 1 : s.intensity) * this.black * this.dim);
       gl.uniform1f(pr.u.uStrobe, strobeVal);
       gl.uniform1f(pr.u.uMaxLum, L.maxBrightness);
       gl.uniform3fv(pr.u.uStrobeCol, this.strobeCol);
       gl.uniform1f(pr.u.uRain, SV.flags.rainLayer === false ? 0 : (s.rain || 0));
       gl.uniform1f(pr.u.uRainT, this.rainT);
       // Clip als Hintergrund unter jedem Modus
-      const bg = this.bgOn && this.vid ? s.clipBg : 0;
+      // weich ein- und ausblenden, damit der Hintergrund nie schlagartig verschwindet
+      this.bgK += ((this.bgOn && this.vid ? s.clipBg : 0) - this.bgK) * (1 - Math.exp(-dt / 0.6));
+      const bg = this.vid && this.bgK > 0.002 ? this.bgK : 0;
       gl.uniform1f(pr.u.uBg, bg);
       gl.uniform1f(pr.u.uBeatT, this.beatT * 0.7);  // Hintergrund bewegt sich langsamer: Tiefe
       gl.uniform1f(pr.u.uTime, this.t);
@@ -422,6 +434,127 @@ window.SV = window.SV || {};
         const bars = r < chaos * 0.3 ? 4 : r > 1 - chaos * 0.3 ? 16 : 8;
         sh.next = this.beatT + 8 + bars * 4;
       }
+    }
+
+    /* Wandel: jede Phrase neue Zielwerte fuer Form, Groesse, Drehung, Farbnuance, Pulsieren und Tempo.
+       Die Form morpht ueber morphBeats in die naechste, alles andere gleitet weich (kein Sprung). */
+    _evolve(dt, bps, chaos, s, idle) {
+      const E = SV.theme.render.evolution;
+      const on = SV.flags.evolution !== false;
+      const amt = on ? (s.evolve == null ? 0.6 : s.evolve) : 0;
+      const tv = on ? (s.tempoVar == null ? 0.4 : s.tempoVar) : 0;
+      const formIds = ['plain', 'mirror', 'kaleido', 'swirl', 'lens', 'waves', 'tiles', 'twist'];
+      const pickForm = not => {
+        const w = formIds.map((id, i) => i === not ? 0 : Math.max(0, E.forms[id] || 0));
+        let r = Math.random() * w.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return i; }
+        return 0;
+      };
+      if (!this.evo) {
+        this.evo = { a: 0, b: 0, k: 0, sa: 0.5, sb: 0.5, morphing: false, next: E.phraseBeats / 2,
+          zoomT: 0, zoomL: 0, rotT: 0, rot: 0, hueT: 0, hue: 0, perA: 4, perB: 4, perK: 1,
+          tempoT: 0, tempoL: 0, tempo: 1, zoom: 1, breath: 0, amt: 0 };
+      }
+      const e = this.evo;
+      if (e.morphing) {
+        e.k = Math.min(1, e.k + dt * bps / E.morphBeats);
+        if (e.k >= 1) { e.a = e.b; e.sa = e.sb; e.k = 0; e.morphing = false; }
+      } else if (this.beatT >= e.next) {
+        // neue Phrase
+        e.b = pickForm(e.a);
+        e.sb = Math.random();
+        e.morphing = true;
+        const [z0, z1] = E.zoom;
+        e.zoomT = Math.log(z0) + Math.random() * (Math.log(z1) - Math.log(z0));
+        e.rotT = (Math.random() * 2 - 1) * E.rot;
+        e.hueT = (Math.random() * 2 - 1) * E.hue;
+        e.perA = e.perK < 0.5 ? e.perA : e.perB;
+        e.perB = E.breathePeriods[Math.floor(Math.random() * E.breathePeriods.length)];
+        e.perK = 0;
+        const steps = E.tempo;
+        e.tempoT = Math.log(steps[Math.floor(Math.random() * steps.length)]);
+        const r = Math.random();
+        const beats = r < chaos * 0.3 ? E.phraseBeats / 2 : r > 1 - chaos * 0.3 ? E.phraseBeats * 2 : E.phraseBeats;
+        e.next = this.beatT + E.morphBeats + beats;
+      }
+      // weich gleiten: Zeitkonstante etwa ein Takt
+      const tau = Math.max(0.5, 4 / Math.max(0.25, bps));
+      const k = 1 - Math.exp(-dt / tau);
+      e.zoomL += (e.zoomT - e.zoomL) * k;
+      e.rot += (e.rotT - e.rot) * k * 0.5;
+      e.hue += (e.hueT * amt - e.hue) * k * 0.5;
+      e.tempoL += (e.tempoT - e.tempoL) * k * 0.5;
+      e.perK = Math.min(1, e.perK + dt * bps / E.morphBeats);
+      e.amt += (amt - e.amt) * (1 - Math.exp(-dt / 1.0));
+      e.zoom = Math.exp(e.zoomL * e.amt);
+      e.tempo = Math.exp(e.tempoL * tv);
+      // Pulsieren: Atmen im Takt, Periode wechselt je Phrase (1 bis 8 Beats), ohne Musik ruhig
+      const osc = per => 0.5 - 0.5 * Math.cos(this.beatT * 2 * Math.PI / per);
+      const br = osc(e.perA) * (1 - e.perK) + osc(e.perB) * e.perK;
+      e.breath = br * E.breathe * e.amt * (idle ? 0.5 : 0.4 + 0.6 * this.sm.slow);
+    }
+
+    /* Huepfer: Figur rennt mit dem Tempo, springt auf Beats (kleiner Hopser 1 Beat, grosser Sprung 2 Beats,
+       manchmal mit Salto), landet auf dem Beat, staucht beim Aufkommen, zieht eine Leuchtspur */
+    _hopper(dt, bps, newBeat, s, idle) {
+      const C = SV.theme.render.hopper;
+      const g = x => -0.2 + 0.09 * Math.sin(x * 1.1) + 0.045 * Math.sin(x * 2.7 + 1.3) + 0.02 * Math.sin(x * 5.9 + 0.7);
+      const asp = this.canvas.width / Math.max(1, this.canvas.height);
+      if (!this.hop) this.hop = { scroll: 0, v: C.run[0], air: false, t0: 0, dur: 1, h: 0, g0: 0, sq: 0, squash: 0, spin: 0, flip: false,
+        trail: [], trailT: 0, land: [0, 0, 1], x: 0, y: 0 };
+      const H = this.hop;
+      H.x = C.x * asp;
+      const R = C.radius;
+      const energy = idle ? 0.25 : this.sm.slow;
+      const vT = (C.run[0] + (C.run[1] - C.run[0]) * energy) * Math.min(2, Math.max(0.5, bps / 2)) * (this.evo ? this.evo.tempo : 1) * Math.min(2, s.speed || 1);
+      H.v += (vT - H.v) * (1 - Math.exp(-dt / 1.2));
+      H.scroll += H.v * dt;
+      const wx = H.scroll + H.x;
+      if (H.air) {
+        const ph = (this.beatT - H.t0) / H.dur;
+        if (ph >= 1) {
+          H.air = false;
+          H.sq = Math.min(0.38, 0.12 + H.h * 1.0);
+          H.land = [H.x, g(wx), 0];
+          H.spin = 0;
+        } else {
+          const remain = (1 - ph) * H.dur / Math.max(0.1, bps);
+          const g1 = g(wx + H.v * remain);
+          H.y = H.g0 + (g1 - H.g0) * ph + H.h * 4 * ph * (1 - ph) + R;
+          H.squash = -0.16 * Math.sin(Math.PI * ph);
+          H.spin = H.flip ? -2 * Math.PI * ph * ph * (3 - 2 * ph) : 0;
+        }
+      }
+      if (!H.air) {
+        H.sq *= Math.exp(-dt / 0.14);
+        const bob = 0.006 * Math.abs(Math.sin(this.beatT * Math.PI * 2));
+        H.y = g(wx) + R * (1 - 0.5 * H.sq) + bob;
+        H.squash = H.sq + 0.03 * Math.sin(this.beatT * Math.PI * 4);
+        if (newBeat || (idle && this.beatT - H.t0 > 2)) {
+          const r = Math.random();
+          if (r < 0.3 + 0.55 * energy) {
+            const big = Math.random() < 0.15 + 0.4 * energy;
+            H.dur = big ? 2 : 1;
+            H.h = big ? C.jump[0] + Math.random() * (C.jump[1] - C.jump[0]) : C.hop[0] + Math.random() * (C.hop[1] - C.hop[0]);
+            H.flip = big && Math.random() < C.flipChance;
+            H.air = true;
+            H.g0 = g(wx);
+          }
+          H.t0 = this.beatT;
+        }
+      }
+      // Spur und Staub wandern mit der Landschaft nach links
+      for (const t of H.trail) { t[0] -= H.v * dt; t[2] += dt / 0.45; }
+      H.land[0] -= H.v * dt;
+      H.land[2] += dt / 0.6;
+      H.trailT += dt;
+      if (H.trailT >= 0.035) {
+        H.trailT = 0;
+        H.trail.unshift([H.x, H.y, 0]);
+        if (H.trail.length > 10) H.trail.pop();
+      }
+      this.trailBuf.fill(1);
+      for (let i = 0; i < H.trail.length; i++) this.trailBuf.set([H.trail[i][0], H.trail[i][1], Math.min(1, H.trail[i][2])], i * 3);
     }
 
     /* Partikel: tauchen teils auf dem Beat (erwartbar), teils zufaellig auf (Ueberraschung), breiten sich aus,
@@ -489,6 +622,9 @@ window.SV = window.SV || {};
       this.clips.update(s, f, dt, need);
       const sl = this.clips.slots();
       const gl = this.gl;
+      if (!this.clips.clips.length) this.lastVid = null;
+      // Noch kein Videobild bereit (Clip-Wechsel, Schleifenende): letztes Bild stehen lassen statt Schwarz
+      if (!sl.cur) { this.vid = need ? this.lastVid || null : null; return; }
       for (const [c, tex] of this.vtex) {
         if (c !== sl.cur && c !== sl.prev) { for (const t of tex.tex) gl.deleteTexture(t); this.vtex.delete(c); }
       }
@@ -529,6 +665,7 @@ window.SV = window.SV || {};
       const a = up(sl.cur);
       const b = sl.prev && sl.mix > 0.001 ? up(sl.prev) : a;
       this.vid = { a, b, mix: sl.prev ? sl.mix : 0 };
+      this.lastVid = this.vid;
     }
 
     /* Videotexturen binden: Einheiten 2/3 aktuelle Bilder, 4/5 vorherige Bilder */
@@ -650,6 +787,19 @@ window.SV = window.SV || {};
       gl.uniform1fv(u.uSpec, f.spec && f.spec.length === 16 ? f.spec : ZERO16);
       if (u.uBeatT) gl.uniform1f(u.uBeatT, this.beatT);
       if (u.uShape) gl.uniform3f(u.uShape, this.shape.a, this.shape.b, this.shape.k);
+      if (u.uEvoZ) {
+        const e = this.evo;
+        gl.uniform3f(u.uEvoF, e.a, e.b, e.k * e.k * (3 - 2 * e.k));
+        gl.uniform2f(u.uEvoP, e.sa, e.sb);
+        gl.uniform4f(u.uEvoZ, e.zoom, e.rot, e.breath, e.amt);
+      }
+      if (u.uChar && this.hop) {
+        const h = this.hop;
+        gl.uniform4f(u.uChar, h.x, h.y, h.squash, h.spin);
+        gl.uniform3fv(u.uTrail, this.trailBuf);
+        gl.uniform3f(u.uLand, h.land[0], h.land[1], Math.min(1, h.land[2]));
+        gl.uniform1f(u.uScroll, h.scroll);
+      }
       if (u.uVid0) this._bindVid(u, !!this.vid);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }

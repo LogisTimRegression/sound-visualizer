@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '22';
+  const BUILD = '23';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -295,6 +295,9 @@
     slider('inParts', 'oParts', 'particles', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
     slider('inChaos', 'oChaos', 'chaos', v => v < 0.1 ? 'berechenbar' : v > 0.8 ? 'überraschend' : Math.round(v * 100) + ' %');
     slider('inTransSpeed', 'oTransSpeed', 'transSpeed', v => '×' + v.toFixed(2));
+    slider('inEvolve', 'oEvolve', 'evolve', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+    slider('inTempoVar', 'oTempoVar', 'tempoVar', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+    if (!F.evolution) { $('inEvolve').parentElement.classList.add('hidden'); $('inTempoVar').parentElement.classList.add('hidden'); }
     if (!F.rainLayer) $('inRain').parentElement.classList.add('hidden');
     if (!F.particleLayer) $('inParts').parentElement.classList.add('hidden');
     slider('inTrip', 'oTrip', 'trip', v => v === 0 ? 'nach Musik' : '+' + Math.round(v * 100) + ' %');

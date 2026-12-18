@@ -83,9 +83,16 @@ window.SV = window.SV || {};
       inst.video = null;
     }
 
+    _ready(i) { return !!(i && i.video && i.video.readyState >= 2 && i.video.videoWidth > 0); }
+
     _fadeTo(c, s, sec) {
-      if (this.prev) this._release(this.prev);
-      this.prev = this.cur;
+      // Der neue Clip ist noch nicht bereit oder kaum zu sehen: altes Bild behalten, den wartenden verwerfen.
+      // Sonst stuende kurz gar kein Bild bereit (schwarzer Blitz).
+      if (this.prev && (this.mix > 0.5 || !this._ready(this.cur))) this._release(this.cur);
+      else {
+        if (this.prev) this._release(this.prev);
+        this.prev = this.cur;
+      }
       this.cur = this._instance(c);
       this.cur.video.playbackRate = this.rate || 1;
       this.mix = this.prev ? 1 : 0;
@@ -110,7 +117,8 @@ window.SV = window.SV || {};
         const left = (cv.duration - cv.currentTime) / Math.max(0.1, cv.playbackRate || 1);
         if (left < loopFade) this._fadeTo(this.cur.clip, { chaos: 0 }, Math.max(0.5, left - 0.1));
       }
-      if (this.mix > 0) {
+      // Ueberblendung startet erst, wenn der neue Clip ein Bild hat (bis dahin bleibt das alte stehen)
+      if (this.mix > 0 && this._ready(this.cur)) {
         this.mix = Math.max(0, this.mix - dt / (this.fadeDur || fadeSec));
         if (this.mix === 0 && this.prev) { this._release(this.prev); this.prev = null; }
       }
@@ -136,7 +144,9 @@ window.SV = window.SV || {};
 
     /* Ausgabe fuer den Renderer: bis zu zwei Instanzen mit Gewicht */
     slots() {
-      const ok = i => i && i.video && i.video.readyState >= 2 && i.video.videoWidth > 0;
+      const ok = i => this._ready(i);
+      // neuer Clip noch ohne Bild: das alte allein zeigen
+      if (!ok(this.cur) && ok(this.prev)) return { cur: this.prev, prev: null, mix: 0 };
       return { cur: ok(this.cur) ? this.cur : null, prev: ok(this.prev) ? this.prev : null, mix: this.mix };
     }
   }
