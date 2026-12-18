@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="20">
+<meta name="sv-build" content="21">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=20">
+<link rel="stylesheet" href="css/app.css?v=21">
 </head>
 <body>
 
@@ -43,6 +43,7 @@
   <header class="bar">
     <div class="title">Sound Visualizer <span id="status" class="pill">Audio aus</span> <span id="build" class="pill"></span></div>
     <div class="bar-actions">
+      <button id="btnAudioTop" class="btn primary">Audio starten</button>
       <button id="btnOpenOut" class="btn">Ausgabefenster öffnen</button>
       <button id="btnFullscreen" class="btn">Vollbild</button>
       <button id="btnClose" class="btn hidden">Menü schließen</button>
@@ -50,8 +51,63 @@
   </header>
 
   <div class="layout">
-    <div class="zone top">
-      <div class="zone-left">
+    <!-- Erster Bildschirm: feste Hoehe, Karten buendig. Spalten je nach Format, siehe css/app.css -->
+    <div class="col c-modes">
+    <!-- Modi -->
+    <section class="card" id="secModes">
+      <h2>Modus</h2>
+      <div class="segs" id="chars"></div>
+      <div class="modes" id="modes"></div>
+      <div class="row">
+        <button id="btnAuto" class="btn toggle">Autopilot</button>
+        <label class="inline">Wechsel alle
+          <select id="selBars"><option>8</option><option>16</option><option>32</option><option>64</option></select> Takte</label>
+      </div>
+      <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
+    </section>
+    </div>
+    <div class="col c-out">
+    <!-- Ausgabe -->
+    <section class="card" id="secOut">
+      <h2>Ausgabe</h2>
+      <div class="segs" id="quality"></div>
+      <div class="og">
+      <label class="slider">Helligkeit <output id="oInt"></output>
+        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
+        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
+      <label class="slider" title="fließend … direkt">Reaktion <output id="oReact"></output>
+        <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider" title="Wiegen, Pumpen, Explosionen">Bewegung <output id="oMotion"></output>
+        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
+      <label class="slider">Psychedelik <output id="oTrip"></output>
+        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Beat-Blitze <output id="oFlash"></output>
+        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
+      </div>
+      <div class="row big">
+        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
+        <button id="btnBlack" class="btn toggle danger">Blackout</button>
+      </div>
+      <p class="muted small" id="limitsInfo"></p>
+    </section>
+    <!-- Sog: Ebenen und Zufall -->
+    <section class="card" id="secFlow">
+      <h2>Sog</h2>
+      <div class="og">
+      <label class="slider">Regenscheibe <output id="oRain"></output>
+        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Partikel <output id="oParts"></output>
+        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider" title="berechenbar … überraschend">Zufall <output id="oChaos"></output>
+        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
+        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
+      </div>
+      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
+    </section>
+    </div>
+    <div class="col c-audio">
     <!-- Audio -->
     <section class="card" id="secAudio">
       <h2>Audioquelle</h2>
@@ -92,21 +148,8 @@
       <label class="slider">Sättigung <output id="oSat"></output>
         <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
     </section>
-    <!-- Sog: Ebenen und Zufall -->
-    <section class="card" id="secFlow">
-      <h2>Sog</h2>
-      <label class="slider">Regenscheibe <output id="oRain"></output>
-        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Partikel <output id="oParts"></output>
-        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Zufall (berechenbar … überraschend) <output id="oChaos"></output>
-        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
-        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
-      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
-    </section>
-      </div>
-      <div class="zone-right">
+    </div>
+    <div class="col c-pv">
     <!-- Vorschau -->
     <section class="card" id="secPreview">
       <h2>Vorschau <span class="muted small" id="outState"></span></h2>
@@ -117,43 +160,6 @@
       <h2>Stil <span class="muted small" id="styleState"></span></h2>
       <div class="styles" id="styles"></div>
       <p class="muted small">Auto erkennt den Stil aus Tempo, Energie und Rhythmusdichte. Ein fester Stil grenzt die Tempo-Erkennung ein und setzt Modi, Farben, Tempo und Blitze passend.</p>
-    </section>
-      </div>
-    </div>
-    <div class="zone mid">
-    <!-- Modi -->
-    <section class="card" id="secModes">
-      <h2>Modus</h2>
-      <div class="segs" id="chars"></div>
-      <div class="modes" id="modes"></div>
-      <div class="row">
-        <button id="btnAuto" class="btn toggle">Autopilot</button>
-        <label class="inline">Wechsel alle
-          <select id="selBars"><option>8</option><option>16</option><option>32</option><option>64</option></select> Takte</label>
-      </div>
-      <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
-    </section>
-    <!-- Ausgabe -->
-    <section class="card" id="secOut">
-      <h2>Ausgabe</h2>
-      <div class="segs" id="quality"></div>
-      <label class="slider">Helligkeit <output id="oInt"></output>
-        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
-        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
-      <label class="slider">Reaktion (fließend … direkt) <output id="oReact"></output>
-        <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Bewegung (Wiegen, Pumpen, Explosionen) <output id="oMotion"></output>
-        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
-      <label class="slider">Psychedelik <output id="oTrip"></output>
-        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Beat-Blitze <output id="oFlash"></output>
-        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
-      <div class="row big">
-        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
-        <button id="btnBlack" class="btn toggle danger">Blackout</button>
-      </div>
-      <p class="muted small" id="limitsInfo"></p>
     </section>
     </div>
     <!-- Clips -->
@@ -191,15 +197,15 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=20"></script>
-<script src="js/theme.js?v=20"></script>
-<script src="js/safety.js?v=20"></script>
-<script src="js/audio.js?v=20"></script>
-<script src="js/shaders.js?v=20"></script>
-<script src="js/clips.js?v=20"></script>
-<script src="js/renderer.js?v=20"></script>
-<script src="js/autopilot.js?v=20"></script>
-<script src="js/style.js?v=20"></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/flags.js?v=21"></script>
+<script src="js/theme.js?v=21"></script>
+<script src="js/safety.js?v=21"></script>
+<script src="js/audio.js?v=21"></script>
+<script src="js/shaders.js?v=21"></script>
+<script src="js/clips.js?v=21"></script>
+<script src="js/renderer.js?v=21"></script>
+<script src="js/autopilot.js?v=21"></script>
+<script src="js/style.js?v=21"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>

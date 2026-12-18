@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '20';
+  const BUILD = '21';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
@@ -226,6 +226,15 @@
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
       navigator.mediaDevices.addEventListener('devicechange', fillInputs);
     }
+    // Zweiter Start-Knopf in der Kopfzeile (Audio-Karte liegt auf manchen Formaten unterhalb des ersten Bildschirms)
+    $('btnAudioTop').addEventListener('click', () => $('btnAudio').click());
+    const mirrorAudio = () => {
+      const a = $('btnAudio'), b = $('btnAudioTop');
+      b.textContent = a.textContent === 'Stop' ? 'Audio stoppen' : 'Audio starten';
+      b.disabled = a.disabled;
+      b.classList.toggle('primary', a.textContent !== 'Stop');
+    };
+    new MutationObserver(mirrorAudio).observe($('btnAudio'), { childList: true, characterData: true, subtree: true, attributes: true });
     $('btnAudio').addEventListener('click', async () => {
       if (engine.running) {
         await engine.stop();
