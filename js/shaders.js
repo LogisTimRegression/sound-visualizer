@@ -20,6 +20,7 @@ SV.MODES = [
   { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
   { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
   { id: 'foil',   name: 'Folie',         key: '7', kind: 'org', energetic: false, hint: 'Helle Farbflecken für Alufolie' },
+  { id: 'hopper', name: 'Hüpfer',        key: 'm', kind: 'org', energetic: true,  hint: 'Partikel-Figur rennt durch eine Lichtlandschaft und springt auf den Beat' },
   { id: 'pulse',  name: 'Beat-Puls',     key: '8', kind: 'geo', energetic: true,  hint: 'Ringe und Blitze auf den Beat' },
   { id: 'shapes', name: 'Formen',        key: '9', kind: 'geo', energetic: true,  hint: 'Rotierende Polygone, Bass pumpt' },
   { id: 'beams',  name: 'Laserstrahlen', key: '0', kind: 'geo', energetic: true,  hint: 'Strahlen je Frequenzband' },
@@ -45,7 +46,12 @@ uniform vec2 uVidAsp;
 uniform float uVidMix;
 uniform float uBeatT;   // fortlaufende Beat-Zeit (Beats), fuer Bewegungen im Takt
 uniform vec3 uShape;    // Gegenlicht: Form a, Form b, Morph-Anteil
+uniform vec3 uEvoF;     // Wandel: Form a, Form b, Morph-Anteil
+uniform vec2 uEvoP;     // Wandel: Zufallswert je Form (Faltungszahl, Drehsinn, Kachelgroesse)
+uniform vec4 uEvoZ;     // Wandel: Groesse, Drehung, Pulsieren, Staerke
 
+// x*x statt pow(x, 2.0): pow ist fuer negative Basis undefiniert (je nach GPU NaN = schwarze Pixel)
+float sq(float x){ return x * x; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p);
@@ -97,6 +103,23 @@ vec3 vid(vec2 p){
   float m = smoothstep(n - 0.2, n + 0.2, k * 1.4 - 0.2);
   return mix(a, c, m);
 }
+// Wandel-Formen: 0 ohne, 1 Spiegel, 2 Kaleidoskop, 3 Strudel, 4 Linse, 5 Wellen, 6 Spiegelkacheln, 7 Verdrillung
+vec2 evoForm(vec2 p, float id, float sd){
+  float r = length(p);
+  if (id < 0.5) return p;
+  if (id < 1.5) return vec2(sqrt(p.x * p.x + 0.0004), p.y);
+  if (id < 2.5) {
+    float seg = 6.2831853 / (3.0 + floor(sd * 4.0));
+    float a = abs(mod(atan(p.y, p.x) + uTime * 0.03, seg) - seg * 0.5);
+    return vec2(cos(a), sin(a)) * r;
+  }
+  float dir = sd < 0.5 ? -1.0 : 1.0;
+  if (id < 3.5) return rot(dir * (1.6 + 2.0 * sd) * exp(-r * 1.8) * (1.0 + 0.3 * sin(uTime * 0.3))) * p;
+  if (id < 4.5) return p * (1.0 - (0.3 + 0.35 * sd) * exp(-r * r * 4.0));
+  if (id < 5.5) return p + (0.05 + 0.06 * sd) * vec2(sin(p.y * 7.0 + uTime * 0.8), sin(p.x * 6.0 - uTime * 0.7));
+  if (id < 6.5) { float T = 0.55 + 0.4 * sd; return T * abs(mod(p / T + 1.0, 2.0) - 1.0) - 0.5 * T; }
+  return rot(r * dir * (2.0 + 2.0 * sd) + 0.2 * sin(uTime * 0.2)) * p;
+}
 vec3 spectrum(float x){ return 0.5 + 0.5 * cos(6.2831853 * (x + vec3(0.0, 0.33, 0.67))); }
 vec3 pal(float t){
   t = fract(t) * 3.0;
@@ -119,6 +142,13 @@ void main(){
   p += uSway * 0.07 * vec2(sin(p.y * 1.8 + uTime * 0.55), cos(p.x * 1.5 + uTime * 0.45));
   // Kick: Bild pumpt mit Beat und Bass
   p *= 1.0 - uKick * uPulse * (0.04 + 0.08 * uBass);
+  // Wandel: Groesse, Drehung und Pulsieren wechseln phrasenweise, die Form morpht weich in die naechste
+  if (uEvoZ.w > 0.001) {
+    p = rot(uEvoZ.y) * p / uEvoZ.x * (1.0 - uEvoZ.z);
+    vec2 fa = evoForm(p, uEvoF.x, uEvoP.x);
+    vec2 fb = evoForm(p, uEvoF.y, uEvoP.y);
+    p = mix(p, mix(fa, fb, uEvoF.z), uEvoZ.w);
+  }
   // Psychedelik: Verzerrung, ab der Haelfte Kaleidoskop
   if (uTrip > 0.01) {
     p += uTrip * 0.16 * vec2(sin(p.y * 4.0 + uTime * 1.3), sin(p.x * 4.0 - uTime * 1.1));
@@ -139,13 +169,13 @@ void main(){
     float r = length(d);
     float e = 1.0 - uBurst;
     float R = (1.0 - (1.0 - e) * (1.0 - e)) * 0.9;
-    float ring = exp(-pow((r - R) * 22.0, 2.0)) * uBurst * 0.8;
+    float ring = exp(-sq((r - R) * 22.0)) * uBurst * 0.8;
     float ang = atan(d.y, d.x) + 3.1416;
     float id = floor(ang * 5.0);
     float h = hash(vec2(id, uBurstSeed));
     float aw = abs(fract(ang * 5.0) - 0.5);
     float rr = R * (0.85 + 0.5 * h);
-    float spark = step(0.55, h) * smoothstep(0.18, 0.0, aw) * exp(-pow((r - rr) * 40.0, 2.0)) * uBurst;
+    float spark = step(0.55, h) * smoothstep(0.18, 0.0, aw) * exp(-sq((r - rr) * 40.0)) * uBurst;
     col += mix(uC2, vec3(1.0), 0.3) * ring + mix(uC1, vec3(1.0), 0.5) * spark * 1.6;
     col += uC2 * exp(-r * 10.0) * uBurst * uBurst * 0.6;
   }
@@ -160,13 +190,13 @@ void main(){
       float n = fbm(p0 * 1.6 + uTSeed);
       float th = q * 1.4 - 0.2;
       m = smoothstep(n - 0.1, n + 0.1, th);
-      col += uC2 * exp(-pow((th - n) * 18.0, 2.0)) * (1.0 - q) * 0.9;
+      col += uC2 * exp(-sq((th - n) * 18.0)) * (1.0 - q) * 0.9;
     } else if (uTrans < 2.5) {
       // Kreis oeffnet sich mit leuchtendem Rand
       float R = q * 1.25;
       float r = length(p0) + 0.06 * (vnoise(p0 * 5.0 + uTSeed) - 0.5);
       m = smoothstep(R, R - 0.12, r);
-      col += uC2 * exp(-pow((r - R) * 16.0, 2.0)) * (1.0 - q) * 1.2;
+      col += uC2 * exp(-sq((r - R) * 16.0)) * (1.0 - q) * 1.2;
     } else {
       m = smoothstep(0.05, 0.85, q);
     }
@@ -185,6 +215,7 @@ uniform vec3 uPC[16];  // Partikelfarbe (schon mit Staerke multipliziert)
 uniform vec4 uPT[16];  // Form (0 Wolke, 1 Ring, 2 Spirale, 3 Faecher, 4 Strom), Verschwinden (0..4), Zufallswert, Dichte
 uniform float uPN;
 float h1(float n){ return fract(sin(n) * 43758.5453); }
+float sq(float x){ return x * x; }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
 void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
@@ -220,8 +251,8 @@ void main(){
     // Dichte je Form
     float shp = ty.x, dens;
     if (shp < 0.5) dens = exp(-rd * rd * 1.6);
-    else if (shp < 1.5) dens = exp(-pow((rd - 1.0) * 3.5, 2.0));
-    else if (shp < 2.5) dens = exp(-pow((fract(ang / 6.2832 * 3.0 + rd * 0.9 + seed) - 0.5) * 5.0, 2.0)) * smoothstep(1.4, 0.2, rd);
+    else if (shp < 1.5) dens = exp(-sq((rd - 1.0) * 3.5));
+    else if (shp < 2.5) dens = exp(-sq((fract(ang / 6.2832 * 3.0 + rd * 0.9 + seed) - 0.5) * 5.0)) * smoothstep(1.4, 0.2, rd);
     else if (shp < 3.5) { float a0 = seed * 6.2832; float da = abs(mod(ang - a0 + 3.1416, 6.2832) - 3.1416); dens = exp(-da * da * 4.0) * smoothstep(1.6, 0.1, rd); }
     else { vec2 dir = vec2(cos(seed * 6.2832), sin(seed * 6.2832)); float along = dot(d, dir), across = dot(d, vec2(-dir.y, dir.x)); dens = exp(-across * across * 30.0) * smoothstep(1.5, 0.0, abs(along)); }
     // Koerner in zwei gegeneinander gedrehten Rastern (kein sichtbares Gitter)
@@ -246,7 +277,7 @@ void main(){
       else if (vanish < 1.5) rad *= (1.0 - age);
       else if (vanish < 2.5) life *= step(age * 1.1, h1(hh * 17.0 + floor(age * 12.0)) * 0.6 + 0.4 * (1.0 - age));
       else if (vanish > 3.5) life *= smoothstep(age * 1.6 - 0.2, age * 1.6, rd);
-      grain += exp(-pow(length(cst - jit) / max(rad, 0.01), 2.0) * 2.5) * present * born * life * mix(0.4 + hs, 0.35, big);
+      grain += exp(-sq(length(cst - jit) / max(rad, 0.01)) * 2.5) * present * born * life * mix(0.4 + hs, 0.35, big);
     }
     float life = 1.0 - smoothstep(0.55, 1.0, age);
     float born = smoothstep(0.0, 0.08, age);
@@ -382,7 +413,7 @@ vec3 scene(vec2 uv, vec2 p){
   // Ring-Dichte: Struktur zwischen Kern und Rand am dichtesten
   float band = smoothstep(0.05, 0.25 + 0.1 * uBass, r) * smoothstep(1.4, 0.45, r);
   float core = exp(-r * (9.0 - 4.0 * uBass)) * (0.6 + 1.2 * uLevel + 0.8 * uPulse);
-  float eye = exp(-pow((r - 0.06 - 0.03 * uBass) * 60.0, 2.0));
+  float eye = exp(-sq((r - 0.06 - 0.03 * uBass) * 60.0));
   vec3 cWall = mix(uC1, uC2, smoothstep(0.6, 0.15, r) * 0.8 + 0.2 * v1.z);
   vec3 col = uC0 * 0.25 * (1.0 - r * 0.5);
   col += mix(uC0, uC1, 0.5) * (1.0 - inner) * 0.35 * band;
@@ -635,7 +666,7 @@ vec3 scene(vec2 uv, vec2 p){
   vec2 w2 = vec2(fbm(q + 2.2 * w + vec2(1.3, 7.1)), fbm(q + 2.2 * w + vec2(6.4, 2.2)));
   float n = fbm(q + 2.6 * w2);
   float dens = smoothstep(0.42, 0.72, n);
-  float edge = exp(-pow((n - 0.5) * 14.0, 2.0));
+  float edge = exp(-sq((n - 0.5) * 14.0));
   vec3 ink = mix(uC1, uC2, smoothstep(0.3, 0.7, w2.x));
   vec3 col = uC0 * 0.08;
   col += ink * dens * (0.55 + 0.5 * uLevel);
@@ -659,7 +690,7 @@ vec3 scene(vec2 uv, vec2 p){
   vec3 bc = acc / max(field, 1e-4);
   float blob = smoothstep(0.9, 1.15, field);
   float glow = smoothstep(0.2, 0.9, field) * 0.3;
-  float rim = exp(-pow((field - 1.0) * 6.0, 2.0)) * 0.5;
+  float rim = exp(-sq((field - 1.0) * 6.0)) * 0.5;
   vec3 col = uC0 * 0.12 + bc * (glow + blob * (0.75 + 0.4 * uLevel)) + mix(bc, vec3(1.0), 0.4) * rim;
   return col;
 }`,
@@ -719,7 +750,7 @@ vec3 scene(vec2 uv, vec2 p){
   float w1 = fbm(wc + vec2(z * 0.8, 0.0));
   float w2 = fbm(wc * 2.0 - vec2(0.0, z * 1.3) + 5.0);
   float depthFade = smoothstep(0.0, 0.6, r);
-  vec3 col = pal(w1 * 0.8 + z * 0.02) * pow(w1, 2.0) * 1.6 * depthFade;
+  vec3 col = pal(w1 * 0.8 + z * 0.02) * sq(w1) * 1.6 * depthFade;
   col += pal(w2 + 0.4) * pow(w2, 3.0) * 1.2 * depthFade;
   // Sternenschlieren, die auf einen zufliegen
   for (int i = 0; i < 3; i++) {
@@ -780,7 +811,7 @@ vec3 scene(vec2 uv, vec2 p){
   // Wachstumsfront: wo organisch, wo elektronisch
   float g = fbm(p * 1.1 + vec2(t * 0.15, -t * 0.1));
   float mask = smoothstep(0.42, 0.58, g);
-  float front = exp(-pow((g - 0.5) * 18.0, 2.0));
+  float front = exp(-sq((g - 0.5) * 18.0));
   vec3 col = mix(org, cyber + org * 0.25, mask);
   col += mix(uC1, uC2, 0.5) * front * (0.35 + 0.5 * uBass);
   return col;
@@ -798,7 +829,7 @@ vec3 scene(vec2 uv, vec2 p){
     float v = p.y * (2.2 + fi) + warp * (2.2 + 1.8 * uMid) + 0.25 * sin(p.x * 1.7 + t + fi);
     float line = 1.0 - abs(fract(v) - 0.5) * 2.0;
     float glow = pow(line, 10.0 + fi * 6.0) * (0.5 + 0.9 * uLevel + 0.6 * uPulse);
-    float soft = pow(line, 2.0) * 0.12;
+    float soft = sq(line) * 0.12;
     float shimmer = 0.6 + 0.4 * fbm(q * 3.0 + t);
     col += pal(fi * 0.3 + v * 0.05 + uTime * 0.01) * (glow * shimmer + soft);
   }
@@ -876,8 +907,8 @@ vec3 scene(vec2 uv, vec2 p){
   float a = atan(p.y, p.x);
   vec3 bg = mix(uC0 * 0.35, uC1 * 0.45, 0.5 + 0.5 * sin(a * 2.0 + uTime * 0.4)) * (0.3 + 0.7 * uLevel);
   float ringR = (1.0 - uPulse) * 1.15;
-  float ring = exp(-pow((r - ringR) * 12.0, 2.0)) * uPulse;
-  float ring2 = exp(-pow((r - ringR * 0.55) * 18.0, 2.0)) * uPulse * 0.6;
+  float ring = exp(-sq((r - ringR) * 12.0)) * uPulse;
+  float ring2 = exp(-sq((r - ringR * 0.55) * 18.0)) * uPulse * 0.6;
   vec3 col = bg;
   col += uC2 * ring * 1.6 + uC1 * ring2;
   col += mix(uC1, uC2, 0.4) * exp(-r * r * 5.0) * (0.25 + uBass * 1.1);
@@ -951,12 +982,93 @@ vec3 scene(vec2 uv, vec2 p){
     float s = uSpec[i];
     float ang = (fi - 7.5) / 7.5 * 1.15 + sin(uTime * 0.35 + fi * 1.3) * 0.07;
     float w = 0.012 + 0.035 * s;
-    float beam = exp(-pow((a - ang) / w, 2.0)) * smoothstep(0.0, 0.08, r) * exp(-r * (1.9 - 1.3 * s));
+    float beam = exp(-sq((a - ang) / w)) * smoothstep(0.0, 0.08, r) * exp(-r * (1.9 - 1.3 * s));
     col += pal(fi / 16.0 + uTime * 0.02) * beam * (0.3 + 1.8 * s);
   }
   col += uC0 * 0.25 * (1.0 - uv.y) * (0.3 + uLevel);
   col += mix(uC1, uC2, 0.5) * exp(-r * 6.0) * (0.3 + uBass);
   col += pal(0.5) * uFlash * 0.3;
+  return col;
+}`,
+
+  // Huepfer: Figur aus Lichtpartikeln rennt ueber eine Lichtlandschaft, springt auf den Beat (Position aus dem Renderer)
+  hopper: `
+uniform vec4 uChar;      // Figur: x, y, Stauchen (+ breit, - lang), Drehung
+uniform vec3 uTrail[10]; // Leuchtspur: x, y, Alter 0..1
+uniform vec3 uLand;      // Landestaub: x, y, Alter 0..1
+uniform float uScroll;   // zurueckgelegter Weg
+float gH(float x){ return -0.2 + 0.09 * sin(x * 1.1) + 0.045 * sin(x * 2.7 + 1.3) + 0.02 * sin(x * 5.9 + 0.7); }
+float ridgeY(float x, float k, float base, float amp){ return base + amp * (fbm(vec2(x * k, base * 7.0)) - 0.5); }
+vec3 scene(vec2 uv, vec2 p){
+  // Himmel: dunkler Verlauf, zum Horizont heller
+  vec3 col = mix(uC0 * 0.9 + uC1 * 0.12, uC0 * 0.25, smoothstep(-0.25, 0.55, p.y));
+  // Sternenstaub, kaum Parallaxe, funkelt mit den Hoehen
+  vec2 sp = vec2(p.x + uScroll * 0.05, p.y) * 26.0;
+  vec2 id = floor(sp);
+  float h = hash(id);
+  vec2 so = (vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5) * 0.6;
+  float star = step(0.85, h) * exp(-dot(fract(sp) - 0.5 - so, fract(sp) - 0.5 - so) * 90.0);
+  col += mix(uC2, vec3(1.0), 0.5) * star * (0.35 + 0.35 * sin(uTime * 2.0 + h * 40.0) + 0.6 * uHigh);
+  // zwei ferne Huegelketten (Parallaxe)
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float k = 0.25 + 0.3 * fi;
+    float y = ridgeY(p.x + uScroll * k, 1.2 + fi, 0.12 - 0.13 * fi, 0.35);
+    float d = p.y - y;
+    col = mix(col, mix(uC0, uC1, 0.15 + 0.2 * fi) * (0.35 + 0.2 * fi), smoothstep(0.004, -0.004, d));
+    col += mix(uC1, uC2, fi) * exp(-abs(d) * 70.0) * (0.15 + 0.1 * fi) * (0.7 + 0.6 * uLevel);
+  }
+  // Boden: leuchtende Kante, darunter laufende Lichtfugen
+  float xw = p.x + uScroll;
+  float g = gH(xw);
+  float d = p.y - g;
+  float under = smoothstep(0.003, -0.003, d);
+  float fug = exp(-sq((fract(xw * 3.0) - 0.5) * 14.0)) * exp(d * 6.0);
+  col = mix(col, uC0 * 0.15 + uC1 * 0.12 * fug * (0.5 + uBass), under);
+  col += mix(uC2, vec3(1.0), 0.3) * exp(-abs(d) * 110.0) * (0.6 + 0.9 * uPulse + 0.4 * uBass);
+  col += uC2 * exp(-abs(d) * 18.0) * 0.12 * (1.0 - under);
+  // Leuchtspur hinter der Figur
+  for (int i = 0; i < 10; i++) {
+    vec3 t = uTrail[i];
+    float a = 1.0 - t.z;
+    if (a <= 0.0) continue;
+    vec2 q = p - t.xy;
+    col += mix(uC1, uC2, float(i) / 10.0) * exp(-dot(q, q) / (0.0005 + 0.0025 * t.z)) * a * a * 0.45;
+  }
+  // Landestaub: Funken fliegen in kleinen Boegen auseinander
+  if (uLand.z < 1.0) {
+    float tl = uLand.z * 0.6;
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      float hk = hash(vec2(fk, 4.2));
+      vec2 sp2 = uLand.xy + vec2((fk / 6.0 - 0.5) * 0.7 * tl, (0.25 + 0.25 * hk) * tl - 1.3 * tl * tl);
+      vec2 q = p - sp2;
+      col += mix(uC2, vec3(1.0), 0.4) * exp(-dot(q, q) / 0.00004) * sq(1.0 - uLand.z) * 0.9;
+    }
+  }
+  // Figur: weicher Kern, darum kreisende Lichtpartikel, zwei Augen in Laufrichtung
+  vec2 q = rot(uChar.w) * (p - uChar.xy);
+  q.x /= 1.0 + uChar.z;
+  q.y /= 1.0 - uChar.z;
+  float R = 0.055;
+  float rq = length(q);
+  vec3 body = mix(uC2, vec3(1.0), 0.45);
+  float core = exp(-rq * rq / (R * R) * 2.2);
+  float halo = exp(-rq / R * 1.6) * 0.35;
+  float dots = 0.0;
+  for (int k = 0; k < 9; k++) {
+    float fk = float(k);
+    float hk = hash(vec2(fk, 1.7));
+    float a = fk * 2.39996 + uTime * (0.8 + 1.4 * hk) * (mod(fk, 2.0) < 0.5 ? 1.0 : -1.0);
+    vec2 o = vec2(cos(a), sin(a)) * R * (0.7 + 0.7 * hk) * (1.0 + 0.35 * uPulse);
+    vec2 e = q - o;
+    dots += exp(-dot(e, e) / 0.00005) * (0.6 + 0.6 * hk);
+  }
+  vec2 e1 = q - vec2(0.013, 0.012), e2 = q - vec2(0.032, 0.010);
+  float eyes = (exp(-dot(e1, e1) / 0.00006) + exp(-dot(e2, e2) / 0.00006)) * smoothstep(R * 1.1, R * 0.5, rq);
+  col += body * (core * 1.4 + halo) * (0.9 + 0.5 * uLevel) + mix(uC1, vec3(1.0), 0.5) * dots;
+  col *= 1.0 - 0.9 * clamp(eyes * 1.5, 0.0, 1.0);
+  col += pal(uTime * 0.02) * uFlash * 0.3;
   return col;
 }`,
 

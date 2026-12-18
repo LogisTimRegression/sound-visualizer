@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="22">
+<meta name="sv-build" content="23">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=22">
+<link rel="stylesheet" href="css/app.css?v=23">
 </head>
 <body>
 
@@ -78,7 +78,7 @@
         <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
       <label class="slider" title="fließend … direkt">Reaktion <output id="oReact"></output>
         <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider" title="Wiegen, Pumpen, Explosionen">Bewegung <output id="oMotion"></output>
+      <label class="slider" title="Wiegen, Pumpen">Bewegung <output id="oMotion"></output>
         <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
       <label class="slider">Psychedelik <output id="oTrip"></output>
         <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
@@ -103,8 +103,12 @@
         <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
       <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
         <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
+      <label class="slider" title="Form, Größe, Drehung, Pulsieren wechseln je Phrase">Wandel <output id="oEvolve"></output>
+        <input id="inEvolve" type="range" min="0" max="1" step="0.01"></label>
+      <label class="slider" title="halbes bis doppeltes Bewegungstempo je Phrase">Tempowechsel <output id="oTempoVar"></output>
+        <input id="inTempoVar" type="range" min="0" max="1" step="0.01"></label>
       </div>
-      <p class="muted small">Zufall streut Übergangsdauern, Wechselzeitpunkte (halbe/doppelte Phrase), Formwechsel bei Gegenlicht und wann Partikel auftauchen. Bei 0 läuft alles auf festen Phrasen.</p>
+      <p class="muted small">Wandel lässt jeden Modus je Phrase neue Formen annehmen (Spiegel, Kaleidoskop, Strudel, Linse, Wellen, Kacheln), Größe und Pulsieren ändern. Zufall streut Dauern und Wechselzeitpunkte.</p>
     </section>
     </div>
     <div class="col c-audio">
@@ -208,15 +212,15 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=22"></script>
-<script src="js/theme.js?v=22"></script>
-<script src="js/safety.js?v=22"></script>
-<script src="js/audio.js?v=22"></script>
-<script src="js/shaders.js?v=22"></script>
-<script src="js/clips.js?v=22"></script>
-<script src="js/renderer.js?v=22"></script>
-<script src="js/autopilot.js?v=22"></script>
-<script src="js/style.js?v=22"></script>
-<script src="js/app.js?v=22"></script>
+<script src="js/flags.js?v=23"></script>
+<script src="js/theme.js?v=23"></script>
+<script src="js/safety.js?v=23"></script>
+<script src="js/audio.js?v=23"></script>
+<script src="js/shaders.js?v=23"></script>
+<script src="js/clips.js?v=23"></script>
+<script src="js/renderer.js?v=23"></script>
+<script src="js/autopilot.js?v=23"></script>
+<script src="js/style.js?v=23"></script>
+<script src="js/app.js?v=23"></script>
 </body>
 </html>
