@@ -79,8 +79,8 @@ window.SV = window.SV || {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
         'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2',
-        'uBangP', 'uBangSeed', 'uBangK2', 'uBangC']);
-      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK']);
+        'uBangP', 'uBangSeed', 'uBangK2', 'uBangC', 'uBangV', 'uBangW']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
       this.bang = null;
       this.bangSeen = null;
       this.partSeedSeen = 0;
@@ -153,7 +153,7 @@ window.SV = window.SV || {};
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
         'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
         'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape',
-        'uEvoF', 'uEvoP', 'uEvoZ', 'uChar', 'uTrail', 'uLand', 'uScroll'];
+        'uEvoF', 'uEvoP', 'uEvoZ', 'uGrow', 'uGrowA', 'uGrowR', 'uGrowK', 'uChar', 'uTrail', 'uLand', 'uScroll'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -326,10 +326,24 @@ window.SV = window.SV || {};
         this.bangSeen = bng.id;
         if (fresh) {
           const asp0 = this.canvas.width / Math.max(1, this.canvas.height);
-          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true, kind: bng.kind || 0, seed: Math.random() * 100 };
+          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true, kind: bng.kind || 0, seed: Math.random() * 100, look: this._bangLook() };
         }
       }
-      if (this.bang) { if (!this.bang.freeze) this.bang.t += dt; if (this.bang.t > 6) this.bang = null; }
+      if (this.bang) { if (!this.bang.freeze) this.bang.t += dt; if (this.bang.t > this.bang.look.end) this.bang = null; }
+      // Fortschritt (Organismus): belebtes Gebiet und Verzweigung je Kapitel. Das alte Kapitel behaelt beim
+      // Uebergang seinen Stand, das neue beginnt klein am Keim.
+      const G = s.grow;
+      if (G && G.amt > 0 && SV.flags.growth !== false) {
+        const asp1 = this.canvas.width / Math.max(1, this.canvas.height);
+        if (!this.gr || G.n !== this.gr.n) {
+          this.grOld = this.gr ? Object.assign({}, this.gr) : null; this.grOldT = 0;
+          this.gr = { n: G.n, g: G.g, dis: G.dis, ux: G.x, uy: G.y, x: (G.x - 0.5) * asp1, y: G.y - 0.5, amt: G.amt, seed: Math.floor(Math.random() * 40) };
+        } else {
+          const k = 1 - Math.exp(-dt / 0.8);
+          this.gr.g += (G.g - this.gr.g) * k; this.gr.dis += (G.dis - this.gr.dis) * k; this.gr.amt += (G.amt - this.gr.amt) * k;
+        }
+        if (this.grOld && (this.grOldT += dt) > 15) this.grOld = null;
+      } else { this.gr = null; this.grOld = null; }
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
       if (this.cur === null) this.cur = mode;
       if (mode !== this.cur) {
@@ -341,7 +355,7 @@ window.SV = window.SV || {};
         this.transType = TRANS[types[Math.floor(Math.random() * types.length)]] || 0;
         this.transSeed = Math.random() * 50;
         // Ursprung des Verwachsens: Zentrum des Urknalls oder eine zufaellige Stelle
-        this.burstPos = this.bang ? [this.bang.px, this.bang.py] : [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.6];
+        this.burstPos = this.bang ? [this.bang.px, this.bang.py] : this.gr ? [this.gr.x, this.gr.y] : [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.6];
         // Dauer: Regler "Uebergangstempo" und, je nach Zufall, mal kuerzer, mal laenger
         this.durF = jitter(chaos) / Math.max(0.1, s.transSpeed || 1);
       }
@@ -426,8 +440,8 @@ window.SV = window.SV || {};
         gl.uniform3fv(pr.u.uLC2, this.pal[2]);
       }
       const BG = this.bang;
-      gl.uniform4f(pr.u.uBangP, BG ? BG.px : 0, BG ? BG.py : 0, BG ? BG.t : 0, BG ? Math.min(1, (6 - BG.t) / 2) : 0);
-      if (BG) { gl.uniform1f(pr.u.uBangSeed, BG.seed); gl.uniform1f(pr.u.uBangK2, BG.kind); gl.uniform3fv(pr.u.uBangC, this.pal[2]); }
+      gl.uniform4f(pr.u.uBangP, BG ? BG.px : 0, BG ? BG.py : 0, BG ? BG.t : 0, BG ? Math.min(1, (BG.look.end - BG.t) / 2) : 0);
+      if (BG) { gl.uniform4fv(pr.u.uBangV, BG.look.v); gl.uniform4fv(pr.u.uBangW, BG.look.w); gl.uniform1f(pr.u.uBangSeed, BG.seed); gl.uniform1f(pr.u.uBangK2, BG.kind); gl.uniform3fv(pr.u.uBangC, this.pal[2]); }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
 
@@ -595,9 +609,12 @@ window.SV = window.SV || {};
       gl.uniform1i(pr.u.uA, 0);
       gl.uniform1i(pr.u.uB, 1);
       const B = this.bang;
-      if (B && B.t < 2.2) gl.uniform4f(pr.u.uBang, B.x, B.y, B.t / 2.2, 1);
+      if (B && B.t < B.look.v[0] * 1.3) { gl.uniform4f(pr.u.uBang, B.x, B.y, B.t, 1); gl.uniform4fv(pr.u.uBangV, B.look.v); }
       else gl.uniform4f(pr.u.uBang, 0, 0, 0, 0);
       gl.uniform1f(pr.u.uBangK, B ? B.kind : 0);
+      const GRL = this.gr, GTL = SV.theme.organism.growth;
+      if (GRL) gl.uniform4f(pr.u.uGrowL, GRL.ux, GRL.uy, GTL.reveal[0] + (GTL.reveal[1] - GTL.reveal[0]) * Math.pow(GRL.g, GTL.ease), GRL.amt);
+      else gl.uniform4f(pr.u.uGrowL, 0, 0, 0, 0);
       const seedBuf = new Float32Array(16);
       for (let n = 0; n < steps; n++) {
         seedBuf.fill(0);
@@ -754,13 +771,18 @@ window.SV = window.SV || {};
           for (let i = 0; i < n; i++) {
             const a = a0 + i * 6.283 / n + (Math.random() - 0.5) * 0.4;
             const q = spawn(this.bang.px + Math.cos(a) * 0.05, this.bang.py + Math.sin(a) * 0.05, 1);
-            if (q) { const v0 = 0.2 + Math.random() * 0.25, tw = this.bang.kind === 1 ? 0.15 : 0; q.vx = Math.cos(a) * v0 - Math.sin(a) * tw; q.vy = Math.sin(a) * v0 + Math.cos(a) * tw; }
+            if (q) {   // startet fast stehend und beschleunigt nach aussen
+              const ra = this.bang.look.ringAcc, ac = ra[0] + Math.random() * (ra[1] - ra[0]), tw = this.bang.kind === 1 ? 0.3 : 0;
+              q.vx = Math.cos(a) * 0.015; q.vy = Math.sin(a) * 0.015;
+              q.ax = (Math.cos(a) - Math.sin(a) * tw) * ac; q.ay = (Math.sin(a) + Math.cos(a) * tw) * ac;
+            }
           }
         }
       }
       for (let i = P.length - 1; i >= 0; i--) {
         const q = P[i];
         q.age += dt / q.life;
+        if (q.ax) { q.vx += q.ax * dt; q.vy += q.ay * dt; }
         q.x += q.vx * dt; q.y += q.vy * dt;
         if (!q.seeded && q.age > 0.45 && q.gen < 2 && Math.random() < 0.2 + chaos * 0.4) {
           q.seeded = true;
@@ -780,6 +802,19 @@ window.SV = window.SV || {};
         this.partCol.set([q.col[0] * k, q.col[1] * k, q.col[2] * k], i * 3);
         this.partTy.set(q.ty, i * 4);
       }
+    }
+
+    /* Urknall-Aussehen: jedes Mal neu aus der Bandbreite in theme.js gezogen */
+    _bangLook() {
+      const L = (SV.theme.organism && SV.theme.organism.bangLook) || {};
+      const R = (k, d) => { const r = L[k] || d; return r[0] + Math.random() * (r[1] - r[0]); };
+      const dur = R('dur', [2.4, 4.6]), sw = (L.swirl == null ? 0.7 : L.swirl) * (Math.random() * 2 - 1);
+      return {
+        v: [dur, R('ease', [1.7, 2.8]), R('sparks', [0.2, 0.65]), R('smoke', [0.35, 1.4])],
+        w: [sw, R('front', [0.6, 1.7]), R('debris', [0.3, 0.8]), R('warm', [0, 1])],
+        ringAcc: L.ringAcc || [0.1, 0.3],
+        end: dur * 1.25 + (L.tail || 2.5)
+      };
     }
 
     /* Clips: Zustand nachziehen, neue Videobilder in Texturen laden (nur wenn ein Clip-Modus sichtbar ist) */
@@ -958,6 +993,16 @@ window.SV = window.SV || {};
       gl.uniform1fv(u.uSpec, f.spec && f.spec.length === 16 ? f.spec : ZERO16);
       if (u.uBeatT) gl.uniform1f(u.uBeatT, this.beatT);
       if (u.uShape) gl.uniform3f(u.uShape, this.shape.a, this.shape.b, this.shape.k);
+      if (u.uGrowA) {
+        const GR = role < 0.5 && !solo && this.grOld ? this.grOld : this.gr;
+        gl.uniform1f(u.uGrowA, GR ? GR.amt : 0);
+        if (GR) {
+          const GT = SV.theme.organism.growth;
+          gl.uniform4f(u.uGrow, GR.g, GR.dis, GR.x, GR.y);
+          gl.uniform4f(u.uGrowR, GT.reveal[0], GT.reveal[1], GT.ease, GT.edge);
+          gl.uniform4f(u.uGrowK, GT.zoom[0], GT.zoom[1], GT.folds, GR.seed + Math.min(0.99, GT.outside));
+        }
+      }
       if (u.uEvoZ) {
         const e = this.evo;
         gl.uniform3f(u.uEvoF, e.a, e.b, e.k * e.k * (3 - 2 * e.k));

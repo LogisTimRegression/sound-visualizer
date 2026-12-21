@@ -51,6 +51,10 @@ uniform vec3 uShape;    // Gegenlicht: Form a, Form b, Morph-Anteil
 uniform vec3 uEvoF;     // Wandel: Form a, Form b, Morph-Anteil
 uniform vec2 uEvoP;     // Wandel: Zufallswert je Form (Faltungszahl, Drehsinn, Kachelgroesse)
 uniform vec4 uEvoZ;     // Wandel: Groesse, Drehung, Pulsieren, Staerke
+uniform float uGrowA;   // Fortschritt (Organismus): Staerke, 0 = aus
+uniform vec4 uGrow;     // Fortschritt: Kapitelanteil, Aufloesung, Keim x, y
+uniform vec4 uGrowR;    // Radius Anfang, Ende, Beschleunigung, Kantenleuchten
+uniform vec4 uGrowK;    // Zoom Anfang, Ende, Verzweigungsstufen, Zufallswert (ganzzahlig) + Helligkeit aussen
 
 // x*x statt pow(x, 2.0): pow ist fuer negative Basis undefiniert (je nach GPU NaN = schwarze Pixel)
 float sq(float x){ return x * x; }
@@ -159,8 +163,37 @@ void main(){
     vec2 pk = vec2(cos(a), sin(a)) * length(p);
     p = mix(p, pk, smoothstep(0.45, 0.9, uTrip));
   }
+  // Fortschritt: am Kapitelanfang nah und einfach, dann weiter und mit jeder Stufe eine Spiegelachse mehr
+  float gSeed = floor(uGrowK.w);
+  if (uGrowA > 0.001) {
+    float g = uGrow.x * uGrowA;
+    vec2 q = p - uGrow.zw;
+    q *= mix(uGrowK.x, uGrowK.y, g) / mix(uGrowK.x, 1.0, 1.0 - uGrowA);
+    float st = g * uGrowK.z, n = floor(st), fk = smoothstep(0.0, 0.4, fract(st));
+    float ga = atan(q.y, q.x) + uTime * 0.02 + gSeed, gr = length(q);
+    float sa = 6.2831853 / (n + 1.0), sb = 6.2831853 / (n + 2.0);
+    float a1 = abs(mod(ga, sa) - sa * 0.5), a2 = abs(mod(ga, sb) - sb * 0.5);
+    vec2 qa = n < 0.5 ? q : vec2(cos(a1), sin(a1)) * gr;
+    vec2 qb = vec2(cos(a2), sin(a2)) * gr;
+    p = uGrow.zw + mix(qa, qb, fk);
+  }
   vec2 uv = p * uRes.y / uRes + 0.5;
   vec3 col = max(scene(uv, p), vec3(0.0));
+  // Fortschritt: belebtes Gebiet waechst vom Keim aus (beschleunigend), am Ende fressen sich Loecher hinein
+  if (uGrowA > 0.001) {
+    vec2 d = p0 - uGrow.zw;
+    float R = mix(uGrowR.x, uGrowR.y, pow(uGrow.x, uGrowR.z));
+    float nz = fbm(d * 2.4 + gSeed);
+    float rr = length(d) * (0.78 + 0.44 * nz);
+    float m = smoothstep(R, R - 0.2, rr);
+    float th = uGrow.y * 1.3 - 0.12;
+    float n2 = fbm(p0 * 3.1 + gSeed * 1.7);
+    m *= smoothstep(th - 0.05, th + 0.07, n2);
+    float outside = fract(uGrowK.w);
+    col *= mix(1.0, mix(outside, 1.0, m), uGrowA);
+    col += uC2 * uGrowR.w * exp(-sq((rr - R + 0.08) * 13.0)) * uGrowA * (1.0 - uGrow.y) * (0.7 + 0.3 * sin(uTime * 2.0 + nz * 9.0));
+    col += mix(uC1, vec3(1.0), 0.3) * exp(-sq((n2 - th) * 28.0)) * step(0.001, uGrow.y) * 0.5 * uGrowA * (rr < R ? 1.0 : 0.0);
+  }
   if (uTrip > 0.01) {
     col = mix(col, hueRot(col, uTime * 0.6 + length(p0) * 4.0 * uTrip), uTrip * 0.85);
     col *= 1.0 + uTrip * 0.35 * sin(length(p0) * 18.0 - uTime * 3.0);
@@ -233,8 +266,10 @@ uniform vec4 uFK;        // feed A, kill A, feed B, kill B
 uniform vec3 uInter;     // Wechselwirkung: Staerke, Wirkung auf A, Wirkung auf B (negativ = Gewinn)
 uniform vec2 uFlowD;     // Stroemung (Gitterpunkte pro Schritt), Wuestenzonen (Zuschlag auf kill)
 uniform vec4 uSeed[4];   // x, y (uv), Radius (Bildhoehen), Art (1 = A, 2 = B)
-uniform vec4 uBang;      // Urknall: x, y (uv), Fortschritt 0..1, aktiv
+uniform vec4 uBang;      // Urknall: x, y (uv), Sekunden seit dem Knall, aktiv
 uniform float uBangK;    // Art des Urknalls
+uniform vec4 uBangV;     // Dauer bis zum Rand, Beschleunigung, Funken, Rauch
+uniform vec4 uGrowL;     // Fortschritt: Keim x, y (uv), Radius des belebten Gebiets, Staerke
 float sq(float x){ return x * x; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -271,6 +306,12 @@ void main(){
     float F = mix(uFK.x, uFK.z, share);
     float ab = a * b * uInter.x;
     c.x = u + lap.x - ra - rb + F * (1.0 - u);
+    // Fortschritt: ausserhalb des belebten Gebiets verhungert alles, das Leben breitet sich mit dem Gebiet aus
+    if (uGrowL.w > 0.0) {
+      vec2 gd = uv - uGrowL.xy; gd -= floor(gd + 0.5); gd.x *= asp;
+      float grr = length(gd) * (0.85 + 0.3 * vnoise(gd * 3.0 + 5.0));
+      desert += smoothstep(uGrowL.z - 0.08, uGrowL.z + 0.08, grr) * 0.03 * uGrowL.w;
+    }
     c.y = a + 0.5 * lap.y + ra - (uFK.x + uFK.y + desert) * a - ab * uInter.y;
     c.z = b + 0.5 * lap.z + rb - (uFK.z + uFK.w + desert) * b - ab * uInter.z;
     c.w = c.w * 0.965 + a * b * 6.0;
@@ -287,7 +328,7 @@ void main(){
   if (uBang.w > 0.0) {
     vec2 d = uv - uBang.xy; d -= floor(d + 0.5); d.x *= asp;
     float r = length(d), ang = atan(d.y, d.x);
-    float R = pow(uBang.z, 0.7) * 1.4;
+    float R = 0.03 * uBang.z + 1.15 * pow(uBang.z / uBangV.x, uBangV.y);   // startet langsam, wird immer schneller
     float n = vnoise(vec2(ang * 3.0, r * 6.0) + uBangK * 13.0);
     float dist = r + (n - 0.5) * 0.12;                                   // Ring mit ausgefranster Front
     if (uBangK > 0.5 && uBangK < 1.5) dist = r - 0.07 * sin(ang * 5.0 + r * 9.0);   // Blume
@@ -335,6 +376,7 @@ uniform vec3 uLC1, uLC2;
 uniform vec4 uBangP;      // Urknall: x, y (Bildkoordinaten), Sekunden seit dem Knall, aktiv
 uniform float uBangSeed, uBangK2;
 uniform vec3 uBangC;
+uniform vec4 uBangV, uBangW;   // Bandbreite je Knall: Dauer, Beschleunigung, Funken, Rauch | Drall, Frontbreite, Truemmer, Glut
 float h1(float n){ return fract(sin(n) * 43758.5453); }
 float hv(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float a = h1(dot(i, vec2(1.0, 57.0))), b = h1(dot(i + vec2(1.0, 0.0), vec2(1.0, 57.0)));
@@ -383,31 +425,38 @@ void main(){
     float t = uBangP.z;                       // Sekunden seit dem Knall
     float r = length(pp), ang = atan(pp.y, pp.x);
     float K = uBangK2;
-    float R = 1.1 * (1.0 - exp(-t * 1.8));    // Front bremst ab
+    // Alles beschleunigt: startet fast stehend, wird immer schneller, bremst nie ab. Tempo je Knall verschieden.
+    float T = uBangV.x, E = uBangV.y;
+    float acc = pow(t / T, E);                // 0 .. 1 am Bildrand, danach weiter steigend
+    float R = 0.03 * t + 1.15 * acc;
+    float out1 = smoothstep(1.7, 1.15, R);    // verglueht erst, wenn die Front aus dem Bild ist
     vec2 ca2 = vec2(cos(ang), sin(ang));
     float fr = (hv(ca2 * 3.0 + uBangSeed) - 0.5) * 0.12 + (hv(ca2 * 11.0 + uBangSeed) - 0.5) * 0.04;
     float n1 = hv(pp * 18.0 + uBangSeed);
-    float rise = smoothstep(0.0, 0.12, t);
-    float front = exp(-sq((r - R - fr) * 22.0)) * exp(-t * 1.1) * rise;
+    float rise = smoothstep(0.0, 0.5 + 0.15 * T, t);   // weiches Anschwellen statt Knall-Blitz
+    float front = exp(-sq((r - R - fr) * 22.0 / (uBangW.y * (0.6 + 0.8 * acc)))) * rise * out1;
     // Hitzeflimmern hinter der Front
     vec2 dir = pp / max(r, 1e-3);
-    float heat = smoothstep(R, R * 0.6, r) * exp(-t * 1.2);
-    sc = mix(sc, texture2D(uScene, uv - dir * 0.02 * heat * sin(r * 60.0 - t * 20.0)).rgb, heat);
+    float heat = smoothstep(R, R * 0.6, r) * rise * out1;
+    sc = mix(sc, texture2D(uScene, uv - dir * 0.02 * heat * sin(r * 60.0 - (t + 3.0 * acc) * 12.0)).rgb, heat);
     // Kern: kurz hell, gedeckelt (kein Blitz), schnell abklingend
-    float core = exp(-r * r * 14.0) * exp(-t * 2.2) * rise;
+    float core = exp(-r * r * 14.0 / (0.3 + R * 3.0)) * rise * smoothstep(1.2, 0.5, R) * 0.7;
     // Funken: viele Strahlen mit eigenem Tempo und eigener Laenge
     float sp = 0.0;
     for (int L2 = 0; L2 < 2; L2++) {
       float N = L2 == 0 ? 160.0 : 90.0;
-      float cell = floor((ang + 3.1416) / 6.2832 * N);
+      float hs0 = h1(floor((ang + 3.1416) / 6.2832 * N) * 1.37 + uBangSeed + float(L2) * 11.0);
+      float aw = ang - uBangW.x * acc * (1.0 + hs0) * 0.8;              // Drall, waechst mit dem Tempo
+      aw = mod(aw + 3.1416, 6.2832) - 3.1416;
+      float cell = floor((aw + 3.1416) / 6.2832 * N);
       float hs = h1(cell * 1.37 + uBangSeed + float(L2) * 11.0);
       float ca = (cell + 0.5) / N * 6.2832 - 3.1416;
-      float da = abs(ang - ca) * r;
+      float da = abs(aw - ca) * r;
       float v0 = 0.4 + 1.4 * hs;
-      float pos = v0 * (1.0 - exp(-t * 1.5)) * (K > 2.5 && K < 3.5 ? 1.3 : 1.0);
-      float len = 0.03 + 0.12 * hs * exp(-t);
+      float pos = (0.02 * t + v0 * 1.1 * acc) * (K > 2.5 && K < 3.5 ? 1.3 : 1.0);
+      float len = 0.01 + (0.04 + 0.16 * hs) * min(acc * 1.5, 1.2);    // Strahlen werden mit dem Tempo laenger
       float along = smoothstep(pos - len, pos, r) * smoothstep(pos + 0.006, pos, r);
-      sp += along * smoothstep(0.0035, 0.0, da) * step(0.35, h1(cell + 3.3 + uBangSeed)) * exp(-t * (0.8 + hs));
+      sp += along * smoothstep(0.0035, 0.0, da) * step(uBangV.z, h1(cell + 3.3 + uBangSeed)) * smoothstep(1.9 + hs, 1.0, pos);
     }
     // Truemmer: groessere, ungleichmaessige Brocken
     float deb = 0.0;
@@ -416,20 +465,20 @@ void main(){
       float cell = floor((ang + 3.1416) / 6.2832 * N);
       float hs = h1(cell * 3.1 + uBangSeed * 0.7);
       float ca = (cell + 0.5 + (hs - 0.5) * 0.6) / N * 6.2832 - 3.1416;
-      float pos = (0.25 + 0.7 * hs) * (1.0 - exp(-t * 1.2));
+      float pos = 0.01 * t + (0.3 + 0.8 * hs) * acc;
       vec2 cp = vec2(cos(ca), sin(ca)) * pos;
       float sz = 0.008 + 0.014 * h1(cell + 9.0 + uBangSeed);
-      deb = smoothstep(sz, sz * 0.3, length(pp - cp)) * step(0.45, hs) * exp(-t * 0.7);
+      deb = smoothstep(sz, sz * 0.3, length(pp - cp)) * step(uBangW.z, hs) * smoothstep(1.6, 0.9, pos);
     }
     // Rauch: verwirbelt, dunkelt etwas ab und farbt ein
     float sm = 0.0;
     {
       vec2 sp2 = pp * 3.0 / (0.4 + R) + uBangSeed;
       float f2 = 0.0, amp = 0.5;
-      for (int o = 0; o < 4; o++) { f2 += amp * hv(sp2 * 2.0 + vec2(t * 0.3, -t * 0.2)); sp2 = sp2 * 2.03 + 1.7; amp *= 0.5; }
-      sm = smoothstep(R * 1.05, R * 0.3, r) * smoothstep(0.2, 0.9, f2) * (1.0 - exp(-t * 2.0)) * exp(-t * 0.45);
+      for (int o = 0; o < 4; o++) { f2 += amp * hv(sp2 * 2.0 + vec2(0.1 * t + acc, -0.07 * t - 0.6 * acc)); sp2 = sp2 * 2.03 + 1.7; amp *= 0.5; }
+      sm = smoothstep(R * 1.05, R * 0.3, r) * smoothstep(0.2, 0.9, f2) * smoothstep(0.2, 0.5 * T, t) * smoothstep(2.0, 1.2, R) * uBangV.w;
     }
-    vec3 fire = mix(uBangC, vec3(1.0, 0.9, 0.7), 0.5);
+    vec3 fire = mix(uBangC, vec3(1.0, 0.9, 0.7), 0.25 + 0.55 * uBangW.w);
     sc = sc * (1.0 - sm * 0.35) + uBangC * sm * 0.18;
     sc += fire * (front * (0.8 + 0.9 * n1) + core) * uBangP.w;
     sc += mix(vec3(1.0, 0.85, 0.6), uBangC, 0.3) * (sp * 2.0 + deb * 1.2) * uBangP.w * rise;
