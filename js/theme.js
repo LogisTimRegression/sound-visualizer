@@ -208,7 +208,8 @@ SV.theme = {
       fastChance: 0.3,       // manchmal passiert das Wechselspiel schnell
       // Wie leer das Bild bleiben darf (Wuestenzonen, in denen Leben abstirbt), je Station 0..1
       sparse: [0.55, 0.45, 0.35, 0.3, 0.3, 0.55, 0.75],
-      aging: 0.008,          // die alte Art zieht sich im Lauf des Kapitels zurueck (Zuschlag auf kill)
+      aging: 0.008,
+      expand: 0.007,         // die neue Art wird im Lauf des Kapitels wuchernder und verzweigter (Abschlag auf kill)          // die alte Art zieht sich im Lauf des Kapitels zurueck (Zuschlag auf kill)
       drift: 0.0025          // langsamer Zufallsweg der Wachstumsart (feed/kill), Formen verwandeln sich
     },
     modeDefault: 0.3,        // Gewicht fuer Modi, die eine Station nicht nennt
@@ -242,6 +243,32 @@ SV.theme = {
     // Urknall: Wahrscheinlichkeit je Station, dass ein Kapitel mit Crescendo und Urknall endet (sonst weicher Uebergang).
     // Ein Drop in der Musik, der ein Kapitel beendet, ist immer ein Urknall.
     bang: [0.3, 0.35, 0.45, 0.55, 0.65, 0.3, 0.2],
+    // Aussehen des Urknalls: jeder Wert wird pro Knall zufaellig aus der Bandbreite gezogen, damit keiner wie der
+    // vorige wirkt. Bewegung immer beschleunigend: startet langsam, wird immer schneller, bremst nie ab.
+    // Fortschritt je Kapitel: alles waechst von einem Keim aus, wird groesser und verzweigter, und am Ende
+    // raeumt ein Urknall oder eine Aufloesung das Bild leer, damit das naechste Kapitel wieder klein anfaengt
+    growth: {
+      reveal: [0.16, 1.55],  // Radius des belebten Gebiets am Kapitelanfang und -ende (Bildhoehen)
+      ease: 1.5,             // Ausbreitung beschleunigt (hoeher = laenger klein, dann schneller)
+      outside: 0.1,          // Helligkeit ausserhalb des belebten Gebiets
+      folds: 6,              // so viele Verzweigungsstufen (Spiegelungen) kommen im Lauf eines Kapitels dazu
+      zoom: [1.35, 0.7],     // am Anfang nah und einfach, am Ende weit und vielteilig
+      edge: 0.3,             // Leuchten der Wachstumskante (bewusst schwach, damit kein Ring entsteht)
+      dissolve: 0.86,        // ab diesem Kapitelanteil loest sich das Bild auf (wenn kein Urknall kommt)
+      dissolveVar: 0.06      // Bandbreite dafuer
+    },
+    bangLook: {
+      dur: [2.4, 4.6],       // Sekunden, bis die Front den Bildrand erreicht
+      ease: [1.7, 2.8],      // Beschleunigung (Exponent; hoeher = zaeherer Start, wilderes Ende)
+      sparks: [0.2, 0.65],   // Anteil leerer Funkenstrahlen (hoeher = weniger Funken)
+      smoke: [0.35, 1.4],    // Rauchmenge
+      swirl: 0.7,            // Drall der Funken (+/-)
+      front: [0.6, 1.7],     // Breite der Feuerfront
+      debris: [0.3, 0.8],    // Anteil leerer Truemmerplaetze
+      warm: [0, 1],          // 0 = Farbe der Palette, 1 = weissgluehend
+      tail: 2.5,             // Sekunden Ausklingen nach Erreichen des Rands
+      ringAcc: [0.1, 0.3]    // Beschleunigung der Partikel im Ring
+    },
     crescendoBeats: 8,       // so viele Beats vor dem Urknall zieht sich alles zusammen
     chapterSec: [90, 360],   // Kapitel dauert mindestens/hoechstens so viele Sekunden
     tabu: 4,                 // so viele zuletzt gezeigte Gattungen sind gesperrt
@@ -320,6 +347,7 @@ SV.theme = {
     orgChapterMin: 0,  // Kapitellaenge in Minuten (0 = automatisch nach Phase und Lebendigkeit)
     orgPhaseMin: 3,    // Folgt Musik: eine Phase dauert mindestens so viele Minuten
     orgLifeLayer: 0.6, // Lebensebene: Staerke (0 = aus)
+    orgGrowth: 0.8,    // Fortschritt: Wachsen vom Keim, Verzweigen, Aufloesen (0 = aus)
     clipSpeed: 0.4,    // Abspieltempo der Clips (0,4 = Zeitlupe, mit Frame-Blending fliessend)
     clipReact: false,   // Abspieltempo folgt leicht der Energie der Musik
     gain: 1.0,

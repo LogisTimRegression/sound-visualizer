@@ -323,6 +323,14 @@ window.SV = window.SV || {};
       if (this.seeds.length > 12) this.seeds.splice(0, this.seeds.length - 12);
     }
 
+    /* Punkt an der Wachstumskante (uv), passend zum belebten Gebiet im Renderer */
+    _frontier(u) {
+      const G = this.O.growth, o = this.origin || [0.5, 0.5];
+      const R = G.reveal[0] + (G.reveal[1] - G.reveal[0]) * Math.pow(clamp(u, 0, 1), G.ease);
+      const a = this.r() * 6.2832, d = R * (0.75 + 0.2 * this.r());
+      return [o[0] + Math.cos(a) * d / 1.7, o[1] + Math.sin(a) * d];
+    }
+
     _pickLife(prof) {
       const K = this.O.life.kinds;
       const ids = Object.keys(prof.lifeKinds).filter(id => K[id]);
@@ -354,7 +362,9 @@ window.SV = window.SV || {};
       const fast = this.r() < this.O.life.fastChance || !!quick;
       this.inter = { id: iid, s: this._range(IN[iid].s) * (fast ? 1.4 : 1), fast };
       this.sparse = clamp(this.O.life.sparse[st] + (this.r() - 0.5) * 0.4, 0, 1);
-      if (!this.bangPending) this._seed(quick ? 6 : 3 + Math.floor(this.r() * 3), null, this.newest);
+      // Fortschritt: das Kapitel beginnt an einem einzigen Keim (nach einem Urknall in dessen Zentrum)
+      this.origin = this.bangPending ? this.bangPos.slice() : [0.25 + 0.5 * this.r(), 0.28 + 0.44 * this.r()];
+      if (!this.bangPending) this._seed(quick ? 2 : 1, this.origin, this.newest);
       this.bangPending = false;
       this.ch = {
         n: this.ch ? this.ch.n + 1 : 1,
@@ -364,7 +374,8 @@ window.SV = window.SV || {};
         len: Math.max(16, Math.round(len)), t0: now0(),
         amp: prof.tension * (0.6 + 0.4 * this.r()),
         grow: Math.max(4, grow),
-        bang: this.r() < this.O.bang[clamp(Math.round(this.phase || 0), 0, 6)]
+        bang: this.r() < this.O.bang[clamp(Math.round(this.phase || 0), 0, 6)],
+        dis: this.O.growth.dissolve + (this.r() - 0.5) * 2 * this.O.growth.dissolveVar
       };
       if (next && next !== prev) {
         this.hist.unshift(prev);
@@ -462,11 +473,12 @@ window.SV = window.SV || {};
         else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, [this.r(), this.r()], this.newest); }
         else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? 'Urknall' : ''); }
         // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
-        if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1);
+        // neue Keime an der Wachstumskante: das Gebiet dehnt sich sichtbar aus
+        if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1, this._frontier(u), this.r() < 0.8 ? this.newest : 1 - this.newest);
       } else if (down && this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
       this.bloom *= Math.exp(-dt * this.bps / 8);       // Aufbluehen klingt ueber ~2 Takte ab
       this.bangEnv *= Math.exp(-dt / 1.2);
-      if (this.seedAt != null && this.bc >= this.seedAt) { this.seedAt = null; this._seed(5, this.bangPos, this.newest); }
+      if (this.seedAt != null && this.bc >= this.seedAt) { this.seedAt = null; this._seed(2, this.bangPos, this.newest); }
       // Crescendo: in den letzten Beats vor einem Urknall zieht sich alles zusammen
       const left = this.ch.len - (this.bc - this.ch.start);
       const cres = this.ch.bang && !s.orgHold ? clamp(1 - left / O.crescendoBeats, 0, 1) : 0;
@@ -532,6 +544,12 @@ window.SV = window.SV || {};
         this.lifeDrift[i] += -this.lifeDrift[i] * dt / tau + O.life.drift * Math.sqrt(2 * dt / tau) * this._gauss();
       }
       const layer = s.orgLifeLayer == null ? 0.7 : s.orgLifeLayer;
+      // Fortschritt: g waechst ueber das Kapitel, am Ende loest sich das Bild auf, wenn kein Urknall kommt
+      const uu = clamp((this.bc - this.ch.start) / this.ch.len, 0, 1);
+      const gw = (SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth)) * uu;
+      const dis = !this.ch.bang && !s.orgHold && gw > 0 ? clamp((uu - this.ch.dis) / (1 - this.ch.dis), 0, 1) : 0;
+      const o = this.origin || [0.5, 0.5];
+      view.grow = { g: uu, dis, x: o[0], y: o[1], n: this.ch.n, amt: SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth) };
       view.life = {
         amt: layer > 0 ? clamp(layer * prof.lifeAmt * (1 + 0.25 * this.bloom), 0, 1) : 0,
         // Lebenszyklus: unter Spannung wuchert es (mehr Nahrung), nach der Aufloesung stirbt es teilweise ab und keimt neu
@@ -539,15 +557,15 @@ window.SV = window.SV || {};
         // die alte Art zieht sich im Lauf des Kapitels zurueck, die neue waechst: das Bild laeuft nicht dauerhaft voll
         fa: clamp((KA.fk[0] + this.lifeDrift[0]) * (1 + 0.15 * tension + 0.15 * cres), 0.01, 0.1),
         fb: clamp((KB.fk[0] - this.lifeDrift[0]) * (1 + 0.15 * tension + 0.15 * cres), 0.01, 0.1),
-        ka: clamp(KA.fk[1] + this.lifeDrift[1] * 0.4 + 0.009 * this.bloom + (this.newest === 0 ? 0 : O.life.aging * clamp(u, 0, 1)), 0.044, 0.075),
-        kb: clamp(KB.fk[1] - this.lifeDrift[1] * 0.4 + 0.009 * this.bloom + (this.newest === 1 ? 0 : O.life.aging * clamp(u, 0, 1)), 0.044, 0.075),
+        ka: clamp(KA.fk[1] + this.lifeDrift[1] * 0.4 + 0.009 * this.bloom + (this.newest === 0 ? -O.life.expand * gw : O.life.aging * clamp(u, 0, 1)) + 0.022 * dis, 0.044, 0.08),
+        kb: clamp(KB.fk[1] - this.lifeDrift[1] * 0.4 + 0.009 * this.bloom + (this.newest === 1 ? -O.life.expand * gw : O.life.aging * clamp(u, 0, 1)) + 0.022 * dis, 0.044, 0.08),
         inter: (() => {
           const I = O.life.inter[this.inter.id];
           const eOld = I.old, eNew = I.new;
           return [this.inter.s, this.newest === 0 ? eNew : eOld, this.newest === 1 ? eNew : eOld];
         })(),
         flow: lerp(0.15, 0.6, life) * (1 + tension + 2 * this.bangEnv),
-        desert: lerp(0.0, 0.014, this.sparse) * (1 - 0.5 * cres),
+        desert: lerp(0.0, 0.014, this.sparse) * (1 - 0.5 * cres) * (1 - 0.6 * gw) + 0.012 * dis,
         glide: this.inter.fast ? 3 : 8,
         rate: prof.lifeRate * (1 + 0.6 * tension + 0.5 * this.bloom + cres) * lerp(0.7, 1.3, life) * (1 - 0.9 * pv('still')) * (this.inter.fast ? 1.6 : 1),
         seeds: this.seeds, refract: O.life.refract,

@@ -13,6 +13,7 @@ SV.flags = {
   organism: true,           // Organismus: Bild entwickelt sich selbst weiter, Partybogen und DJ-Stimmungen (Karte Organismus)          // Autopilot-Funktion verfuegbar
   autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
   bursts: false,            // Zufaellige Explosionsringe auf harten Bass (Tim: aus, 2026-12-18)
+  growth: true,             // Organismus-Fortschritt: Kapitel wachsen vom Keim aus und verzweigen sich
   evolution: true,          // Wandel: Formen, Groesse, Pulsieren, Tempo aendern sich phrasenweise (Regler im Steuerpult)
   feedback: true,          // Nachleuchten/Spuren-Ebene (kostet etwas GPU)
   preview: true,            // Live-Vorschau im Steuerpult
