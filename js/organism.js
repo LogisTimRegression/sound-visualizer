@@ -60,6 +60,8 @@ window.SV = window.SV || {};
     return from;
   }
 
+  const now0 = () => performance.now();
+
   class Organism {
     constructor() {
       this.O = SV.theme.organism;
@@ -100,6 +102,10 @@ window.SV = window.SV || {};
       this.moodW = { none: 1 };
       this.moodScores = {};
       this.station = null; this.stCand = null; this.stSince = 0; this.stLast = 0;
+      this.phaseSt = null; this.phaseSince = 0;
+      // Lebensebene: Wachstumsart, langsamer Zufallsweg, Keime
+      this.lifeKind = null; this.lifeFK = [0.037, 0.06]; this.lifeDrift = [0, 0];
+      this.seeds = []; this.seedId = 0;
       this.peakMs = 0; this.peak = false;
       this.since = performance.now();
     }
@@ -134,6 +140,10 @@ window.SV = window.SV || {};
       const d = this.O.modeDefault;
       for (const id of new Set(Object.keys(A.modes).concat(Object.keys(B.modes)))) {
         out.modes[id] = lerp(A.modes[id] == null ? d : A.modes[id], B.modes[id] == null ? d : B.modes[id], k);
+      }
+      out.lifeKinds = {};
+      for (const id of new Set(Object.keys(A.lifeKinds || {}).concat(Object.keys(B.lifeKinds || {})))) {
+        out.lifeKinds[id] = lerp((A.lifeKinds || {})[id] || 0, (B.lifeKinds || {})[id] || 0, k);
       }
       return out;
     }
@@ -231,7 +241,7 @@ window.SV = window.SV || {};
       // Bestaetigung und Mindestverweildauer, hoechstens eine Station je Schritt
       if (t === cur) { this.stCand = null; return cur; }
       if (t !== this.stCand) { this.stCand = t; this.stSince = now; }
-      if (now - this.stSince < M.holdSec * 1000 || now - this.stLast < M.minDwellMin * 60000) return cur;
+      if (now - this.stSince < M.holdSec * 1000 || now - this.stLast < this.dwellMin * 60000) return cur;
       const nx = nextHop(cur, t);
       this.stLast = now;
       this.stCand = null;
@@ -249,6 +259,16 @@ window.SV = window.SV || {};
         acc += w[i];
       }
       return w.length - 1;
+    }
+
+    /* Abendverlauf: Minuten bis zur naechsten Station */
+    _eveLeft(s) {
+      const w = this.O.evening.weights, tot = w.reduce((a, b) => a + b, 0);
+      const totalMin = (s.orgHours || 5) * 60;
+      const el = (Date.now() - (s.orgEveStart || Date.now())) / 60000;
+      let acc = 0;
+      for (let i = 0; i < w.length; i++) { acc += w[i] / tot * totalMin; if (el < acc) return acc - el; }
+      return 0;
     }
 
     /* --- Takt --- */
@@ -291,18 +311,43 @@ window.SV = window.SV || {};
       return allowed[allowed.length - 1].id;
     }
 
+    /* Keime der Lebensebene: n neue Lebewesen, ueber die ganze Flaeche verteilt (oder um einen Punkt) */
+    _seed(n, near) {
+      for (let i = 0; i < n; i++) {
+        const x = near ? near[0] + (this.r() - 0.5) * 0.25 : this.r(), y = near ? near[1] + (this.r() - 0.5) * 0.25 : this.r();
+        this.seeds.push({ id: ++this.seedId, x: (x % 1 + 1) % 1, y: (y % 1 + 1) % 1, r: 0.02 + this.r() * 0.05 });
+      }
+      if (this.seeds.length > 12) this.seeds.splice(0, this.seeds.length - 12);
+    }
+
+    _pickLife(prof) {
+      const K = this.O.life.kinds;
+      const ids = Object.keys(prof.lifeKinds).filter(id => K[id]);
+      const w = ids.map(id => prof.lifeKinds[id] * (id === this.lifeKind ? 0.25 : 1));
+      let r = this.r() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < ids.length; i++) { r -= w[i]; if (r <= 0) return ids[i]; }
+      return ids[0] || 'mitosis';
+    }
+
     _newChapter(s, prof, mm, reason, quick, far) {
       const lifeF = lerp(1.6, 0.5, s.orgLife == null ? 0.5 : s.orgLife);
       if (far == null) far = this.r() < this.O.mutation * (0.5 + (s.orgSurprise == null ? 0.4 : s.orgSurprise));
       const prev = s.mode;
       const next = this.ch ? this._pick(s, prof, mm, far) : prev;
       const grow = quick ? 4 + Math.round(this.r() * 2) * 4 : Math.round(this._range(prof.growBars) * lifeF) * 4;
+      // Kapitellaenge: fest eingestellt (Minuten) oder automatisch nach Phase und Lebendigkeit, zeitlich begrenzt
+      const fixMin = s.orgChapterMin || 0;
+      const len = fixMin > 0 ? fixMin * 60 * (0.8 + 0.4 * this.r()) * this.bps
+        : clamp(this._range(prof.chapterBars) * lifeF * 4, this.O.chapterSec[0] * this.bps, this.O.chapterSec[1] * this.bps);
+      // neue Wachstumsart der Lebensebene, neue Lebewesen keimen
+      this.lifeKind = this._pickLife(prof);
+      this._seed(quick ? 6 : 3 + Math.floor(this.r() * 3));
       this.ch = {
         n: this.ch ? this.ch.n + 1 : 1,
         mode: next || prev, prev,
         start: this.bc,
         // Laenge in Takten, aber zeitlich begrenzt (ohne Puls zaehlt ein ruhiger innerer Takt)
-        len: Math.round(clamp(this._range(prof.chapterBars) * lifeF * 4, this.O.chapterSec[0] * this.bps, this.O.chapterSec[1] * this.bps)),
+        len: Math.max(16, Math.round(len)), t0: now0(),
         amp: prof.tension * (0.6 + 0.4 * this.r()),
         grow: Math.max(4, grow)
       };
@@ -313,7 +358,8 @@ window.SV = window.SV || {};
       if (this.ch.n > 1) { this.bloom = 1; this.kick++; }
       const nm = id => (SV.MODES.find(m => m.id === id) || {}).name || id;
       this._log('Kapitel ' + this.ch.n + (reason ? ' (' + reason + ')' : '') + ': '
-        + (next && next !== prev ? nm(prev) + ' → ' + nm(next) + (far ? ', Mutation' : '') : nm(this.ch.mode)));
+        + (next && next !== prev ? nm(prev) + ' → ' + nm(next) + (far ? ', Mutation' : '') : nm(this.ch.mode))
+        + ' · Leben: ' + this.O.life.kinds[this.lifeKind].name + ' · ~' + Math.round(this.ch.len / this.bps / 6) / 10 + ' min');
       return next && next !== prev ? next : null;
     }
 
@@ -340,6 +386,7 @@ window.SV = window.SV || {};
       const mm = this._moodMix();
 
       // Partyphase: Steuerung schreibt den Zielwert, die tatsaechliche Phase gleitet hinterher
+      this.dwellMin = s.orgPhaseMin || O.music.minDwellMin;
       if (s.orgDrive === 'music') {
         this.station = this._musicStation(now, dt);
         s.orgPhase = this.station;
@@ -351,6 +398,8 @@ window.SV = window.SV || {};
       const glide = s.orgDrive === 'music' ? 90 : O.glideSec;
       this.phase += ((s.orgPhase || 0) - this.phase) * (1 - Math.exp(-dt / (glide / 3)));
       const prof = this._profile(this.phase);
+      const stNow = Math.round(this.phase);
+      if (stNow !== this.phaseSt) { this.phaseSt = stNow; this.phaseSince = now; }
 
       // Genom: langsame Zufallswege, Lebendigkeit macht sie schneller
       const life = s.orgLife == null ? 0.5 : s.orgLife;
@@ -382,8 +431,10 @@ window.SV = window.SV || {};
         const age = this.bc - ch.start;
         if (this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
         else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
-        else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; }
+        else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, [this.r(), this.r()]); }
         else if (u >= 1) mode = this._newChapter(s, prof, mm, '');
+        // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
+        if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1);
       } else if (down && this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
       this.bloom *= Math.exp(-dt * this.bps / 8);       // Aufbluehen klingt ueber ~2 Takte ab
 
@@ -438,12 +489,33 @@ window.SV = window.SV || {};
       view.trip = clamp((s.trip || 0) + mm.tripAdd + Math.max(0, this.g.trip) + 0.15 * tension + 0.7 * pv('mirror'), 0, 1);
       view.particles = clamp((s.particles || 0) * prof.parts * Math.exp(this.g.parts) * (1 + 1.2 * this.bloom), 0, 1);
       view.orgKick = this.kick;
+      // Lebensebene: Wachstumsart gleitet mit langsamem Zufallsweg, Spannung treibt das Wachstum
+      const LK = O.life.kinds[this.lifeKind || 'mitosis'];
+      for (let i = 0; i < 2; i++) {
+        const tau = 60 * lerp(1.8, 0.6, life);
+        this.lifeDrift[i] += -this.lifeDrift[i] * dt / tau + O.life.drift * Math.sqrt(2 * dt / tau) * this._gauss();
+      }
+      const layer = s.orgLifeLayer == null ? 0.7 : s.orgLifeLayer;
+      view.life = {
+        amt: layer > 0 ? clamp(layer * prof.lifeAmt * (1 + 0.25 * this.bloom), 0, 1) : 0,
+        // Lebenszyklus: unter Spannung wuchert es (mehr Nahrung), nach der Aufloesung stirbt es teilweise ab und keimt neu
+        f: clamp((LK.fk[0] + this.lifeDrift[0]) * (1 + 0.15 * tension), 0.01, 0.1),
+        k: clamp(LK.fk[1] + this.lifeDrift[1] * 0.4 + 0.009 * this.bloom, 0.044, 0.072),
+        rate: prof.lifeRate * (1 + 0.6 * tension + 0.5 * this.bloom) * lerp(0.7, 1.3, life) * (1 - 0.9 * pv('still')),
+        seeds: this.seeds, refract: O.life.refract
+      };
 
       this.info = {
         station: prof.name, sub: prof.sub, life: prof.life, phase: this.phase,
         mood: moodId, moodAuto: autoMood, scores: this.moodScores, chapter: this.ch.n,
         species: this.ch.mode, prev: this.ch.prev, tension, bloom: this.bloom, pointe: pid ? O.pointe.kinds[pid].name : '',
         barsLeft: Math.max(0, Math.round((this.ch.len - (this.bc - this.ch.start)) / 4)),
+        chapterLeftSec: Math.max(0, (this.ch.len - (this.bc - this.ch.start)) / this.bps),
+        chapterSec: this.ch.len / this.bps,
+        phaseMin: (now - this.phaseSince) / 60000,
+        dwellLeftMin: s.orgDrive === 'music' ? Math.max(0, this.dwellMin - (now - this.stLast) / 60000) : 0,
+        eveLeftMin: s.orgDrive === 'evening' ? this._eveLeft(s) : null,
+        lifeKind: O.life.kinds[this.lifeKind || 'mitosis'].name,
         bpm: this.det.bpm, loud: this._relLoud(), peak: this.peak, seed: this.seed, log: this.log
       };
       return { view, mode };

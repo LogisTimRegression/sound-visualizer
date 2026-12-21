@@ -77,7 +77,14 @@ window.SV = window.SV || {};
       this.precision = hp && hp.precision > 0 ? 'highp' : 'mediump';
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
-      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT']);
+      this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
+        'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uState', 'uGrid', 'uF', 'uK', 'uInit', 'uSeed']);
+      this.lifeView = this._rawProgram(SV.LIFE_VIEW, ['uState', 'uGrid']);
+      this.lifeAmt = 0;
+      this.lifeSeedSeen = 0;
+      this.lifeQ = [];
+      this.lifeFK = null;
       this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT',
         'uBg', 'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2',
         'uLevel', 'uBass', 'uPulse', 'uTrip']);
@@ -363,6 +370,10 @@ window.SV = window.SV || {};
         this._draw(this.cur, 0, 0, common, true);
       }
 
+      // 1b) Lebensebene weiterleben lassen (eigenes Gitter)
+      const lifeOn = this._life(dt, s, f);
+      gl.viewport(0, 0, W, H);
+
       // 2) Feedback: Szene + verschobene, verblassende Vergangenheit
       const src = this.tg.hist[this.hi], dst = this.tg.hist[1 - this.hi];
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
@@ -384,6 +395,17 @@ window.SV = window.SV || {};
       gl.uniform3fv(pr.u.uPC, this.partCol);
       gl.uniform4fv(pr.u.uPT, this.partTy);
       gl.uniform1f(pr.u.uPN, this.parts.length);
+      gl.uniform1f(pr.u.uLifeAmt, lifeOn ? this.lifeAmt : 0);
+      if (lifeOn) {
+        const lg = this.lg;
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lg.view.tex);
+        gl.uniform1i(pr.u.uLife, 2);
+        gl.uniform2f(pr.u.uLPx, 1.5 / lg.w, 1.5 / lg.h);
+        gl.uniform1f(pr.u.uLifePulse, this.pulse);
+        gl.uniform1f(pr.u.uLifeRefr, (s.life && s.life.refract) || 0.05);
+        gl.uniform3fv(pr.u.uLC1, this.pal[1]);
+        gl.uniform3fv(pr.u.uLC2, this.pal[2]);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
 
@@ -497,6 +519,82 @@ window.SV = window.SV || {};
       const osc = per => 0.5 - 0.5 * Math.cos(this.beatT * 2 * Math.PI / per);
       const br = osc(e.perA) * (1 - e.perK) + osc(e.perB) * e.perK;
       e.breath = br * E.breathe * e.amt * (idle ? 0.5 : 0.4 + 0.6 * this.sm.slow);
+    }
+
+    /* Lebensebene: Gray-Scott-Reaktions-Diffusion auf eigenem Gitter, lebt ueber Moduswechsel hinweg.
+       s.life (vom Organismus): amt, f, k (Wachstumsart), rate (Schritte pro Frame bei 60 fps), seeds [{id, x, y, r}] */
+    _life(dt, s, f) {
+      const L = s.life;
+      const target = L && L.amt > 0 ? L.amt : 0;
+      this.lifeAmt += (target - this.lifeAmt) * (1 - Math.exp(-dt / 1.5));
+      if (this.lifeAmt < 0.003 && !target) return false;
+      const gl = this.gl;
+      const asp = this.canvas.width / Math.max(1, this.canvas.height);
+      const GH = SV.theme.organism && SV.theme.organism.life ? SV.theme.organism.life.grid : 160;
+      const GW = Math.max(32, Math.round(GH * asp));
+      if (!this.lg || this.lg.w !== GW || this.lg.h !== GH) {
+        if (this.lg) for (const t of [...this.lg.st, this.lg.view]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+        const make = filter => {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const fb = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          return { tex, fb };
+        };
+        this.lg = { w: GW, h: GH, st: [make(gl.NEAREST), make(gl.NEAREST)], view: make(gl.LINEAR), i: 0, init: true };
+        // Erstbesiedelung ueber die ganze Flaeche
+        for (let n = 0; n < 14; n++) this.lifeQ.push([Math.random(), Math.random(), 0.03 + Math.random() * 0.05, 1]);
+      }
+      const lg = this.lg;
+      // neue Keime vom Organismus uebernehmen
+      if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; this.lifeQ.push([sd.x, sd.y, sd.r, 1]); }
+      if (this.lifeQ.length > 24) this.lifeQ.splice(0, this.lifeQ.length - 24);
+      // Wachstumsart gleitet (Formen verwandeln sich, statt zu springen)
+      const tf = L ? L.f : 0.037, tk = L ? L.k : 0.06;
+      if (!this.lifeFK) this.lifeFK = [tf, tk];
+      const kk = 1 - Math.exp(-dt / 12);
+      this.lifeFK[0] += (tf - this.lifeFK[0]) * kk;
+      this.lifeFK[1] += (tk - this.lifeFK[1]) * kk;
+      // Schritte: Grundtempo je Phase, Musik treibt das Wachstum, ausgeblendet ruht es
+      const steps = Math.max(1, Math.min(24, Math.round((L ? L.rate : 4) * dt * 60 * (0.6 + 0.8 * (this.sm ? this.sm.level : 0.3)))));
+      const pr = this.lifeSim;
+      gl.useProgram(pr.p);
+      this._quad(pr);
+      gl.viewport(0, 0, GW, GH);
+      gl.disable(gl.BLEND);
+      gl.uniform2f(pr.u.uGrid, GW, GH);
+      gl.uniform1f(pr.u.uF, this.lifeFK[0]);
+      gl.uniform1f(pr.u.uK, this.lifeFK[1]);
+      gl.uniform1i(pr.u.uState, 0);
+      const seedBuf = new Float32Array(16);
+      for (let n = 0; n < steps; n++) {
+        seedBuf.fill(0);
+        if (n === 0) for (let j = 0; j < 4 && this.lifeQ.length; j++) seedBuf.set(this.lifeQ.shift(), j * 4);
+        gl.uniform4fv(pr.u.uSeed, seedBuf);
+        gl.uniform1f(pr.u.uInit, lg.init ? 1 : 0);
+        lg.init = false;
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.st[lg.i].tex);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, lg.st[1 - lg.i].fb);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        lg.i = 1 - lg.i;
+      }
+      // dekodieren in eine weich filterbare Textur
+      const pv = this.lifeView;
+      gl.useProgram(pv.p);
+      this._quad(pv);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.st[lg.i].tex);
+      gl.uniform1i(pv.u.uState, 0);
+      gl.uniform2f(pv.u.uGrid, GW, GH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lg.view.fb);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.tg.hist[1 - this.hi].fb);
+      return true;
     }
 
     /* Huepfer: Figur rennt mit dem Tempo, springt auf Beats (kleiner Hopser 1 Beat, grosser Sprung 2 Beats,

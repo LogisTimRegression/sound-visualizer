@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="24">
+<meta name="sv-build" content="25">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/app.css?v=25">
 </head>
 <body>
 
@@ -178,6 +178,7 @@
         </div>
         <div class="org-status" id="orgStatus"></div>
         <div class="org-bars">
+          <div><small>Kapitel</small><div class="mini"><i id="orgChap"></i></div></div>
           <div><small>Spannung</small><div class="mini"><i id="orgTension"></i></div></div>
           <div><small>Lautstärke im Abend</small><div class="mini"><i id="orgLoud"></i></div></div>
         </div>
@@ -187,6 +188,8 @@
         <label class="slider">Partyphase <output id="oOrgPhase"></output>
           <input id="inOrgPhase" type="range" min="0" max="6" step="0.01"></label>
         <div class="stations" id="orgStations"></div>
+        <label class="slider" id="orgDwellRow" title="Folgt Musik: so lange bleibt eine Phase mindestens">Phase dauert mindestens <output id="oOrgPhaseMin"></output>
+          <input id="inOrgPhaseMin" type="range" min="1" max="20" step="1"></label>
         <div class="row" id="orgEveRow">
           <label class="inline">Abend dauert <select id="selOrgHours"></select> h</label>
           <button id="btnOrgEve" class="btn" title="Abendverlauf und Peak-Gedächtnis neu beginnen">Abend neu starten</button>
@@ -195,6 +198,10 @@
       <div class="org-mood">
         <small class="muted">Stimmung</small>
         <div class="segs" id="orgMoods"></div>
+        <label class="slider" title="wie lange eine Gattung bleibt, bevor die nächste aus ihr wächst">Kapitellänge <output id="oOrgChapter"></output>
+          <input id="inOrgChapter" type="range" min="0" max="10" step="0.5"></label>
+        <label class="slider" title="durchgehend lebende Ebene: Zellen, Korallen, Adern wachsen, teilen sich, vergehen">Lebensebene <output id="oOrgLifeLayer"></output>
+          <input id="inOrgLifeLayer" type="range" min="0" max="1" step="0.01"></label>
         <label class="slider" title="wie schnell sich Kapitel ablösen und das Genom wandert">Lebendigkeit <output id="oOrgLife"></output>
           <input id="inOrgLife" type="range" min="0" max="1" step="0.01"></label>
         <label class="slider" title="wie oft Pointen kommen (0 = nie)">Überraschung <output id="oOrgSurprise"></output>
@@ -249,16 +256,16 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · D Organismus · . nächstes Kapitel · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=24"></script>
-<script src="js/theme.js?v=24"></script>
-<script src="js/safety.js?v=24"></script>
-<script src="js/audio.js?v=24"></script>
-<script src="js/shaders.js?v=24"></script>
-<script src="js/clips.js?v=24"></script>
-<script src="js/renderer.js?v=24"></script>
-<script src="js/autopilot.js?v=24"></script>
-<script src="js/style.js?v=24"></script>
-<script src="js/organism.js?v=24"></script>
-<script src="js/app.js?v=24"></script>
+<script src="js/flags.js?v=25"></script>
+<script src="js/theme.js?v=25"></script>
+<script src="js/safety.js?v=25"></script>
+<script src="js/audio.js?v=25"></script>
+<script src="js/shaders.js?v=25"></script>
+<script src="js/clips.js?v=25"></script>
+<script src="js/renderer.js?v=25"></script>
+<script src="js/autopilot.js?v=25"></script>
+<script src="js/style.js?v=25"></script>
+<script src="js/organism.js?v=25"></script>
+<script src="js/app.js?v=25"></script>
 </body>
 </html>
