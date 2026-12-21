@@ -42,8 +42,8 @@ body.hide-cursor, body.hide-cursor * { cursor: none !important; }
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: max(var(--screenMin), calc(100vh - var(--hdrH))) auto;
   grid-template-rows: max(var(--screenMin), calc(100dvh - var(--hdrH))) auto;
-  grid-template-areas: "modes out audio pv" "clips clips clips clips"; }
-.c-modes { grid-area: modes; } .c-out { grid-area: out; } .c-audio { grid-area: audio; } .c-pv { grid-area: pv; } #secClips { grid-area: clips; }
+  grid-template-areas: "modes out audio pv" "org org org org" "clips clips clips clips"; }
+.c-modes { grid-area: modes; } .c-out { grid-area: out; } .c-audio { grid-area: audio; } .c-pv { grid-area: pv; } #secClips { grid-area: clips; } #secOrg { grid-area: org; }
 .col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
 .col > .card { flex: none; }
 .col > .card:last-child { flex: 1 1 0; min-height: 0; overflow-y: auto; }
@@ -57,15 +57,15 @@ body.hide-cursor, body.hide-cursor * { cursor: none !important; }
 
 @media (min-width: 1100px) and (max-width: 1499px) {
   .layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "modes out pv" "audio audio audio" "clips clips clips"; }
+    grid-template-areas: "modes out pv" "audio audio audio" "org org org" "clips clips clips"; }
   .c-audio { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
   .c-audio > .card:last-child { overflow: visible; }
 }
 @media (min-width: 760px) and (max-width: 1099px) {
   .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto max(var(--screenMin), calc(100vh - var(--hdrH) - var(--pvRowH))) auto auto;
-    grid-template-rows: auto max(var(--screenMin), calc(100dvh - var(--hdrH) - var(--pvRowH))) auto auto;
-    grid-template-areas: "pv pv" "modes out" "audio audio" "clips clips"; }
+    grid-template-rows: auto max(var(--screenMin), calc(100vh - var(--hdrH) - var(--pvRowH))) auto auto auto;
+    grid-template-rows: auto max(var(--screenMin), calc(100dvh - var(--hdrH) - var(--pvRowH))) auto auto auto;
+    grid-template-areas: "pv pv" "modes out" "audio audio" "org org" "clips clips"; }
   .c-pv { flex-direction: row-reverse; height: var(--pvRowH); }
   .c-pv > .card { flex: 1 1 0; min-width: 0; overflow: hidden; }
   .c-pv #preview { height: 100%; min-height: 0; aspect-ratio: auto; }
@@ -92,7 +92,7 @@ body.hide-cursor, body.hide-cursor * { cursor: none !important; }
   .col > .card, .col > .card:last-child { flex: none; overflow: visible; min-height: auto; }
   #secModes { overflow: visible; }
   #secPreview { order: 1; } #secStyle { order: 2; } #secModes { order: 3; } #secOut { order: 4; } #secFlow { order: 5; }
-  #secAudio { order: 6; } #secColor { order: 7; } #secClips { order: 8; }
+  #secAudio { order: 6; } #secColor { order: 7; } #secOrg { order: 8; } #secClips { order: 9; }
   #secModes .modes { flex: none; overflow: visible; grid-auto-rows: 52px; }
   #secStyle .styles { max-height: none; }
 }
@@ -224,3 +224,20 @@ footer { margin-top: var(--gap); }
 body.dropping .panel { outline: 3px dashed var(--accent2); outline-offset: -6px; }
 .stale { position: fixed; left: 0; right: 0; top: 0; z-index: 50; padding: 10px 14px; background: var(--danger); color: #fff; font-size: 14px; text-align: center; }
 .pill.err { white-space: normal; line-height: 1.35; }
+
+/* Organismus: Karte ueber volle Breite, Inhalt in Spalten */
+@media (min-width: 760px) {
+  #secOrg { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--colWidth), 1fr)); gap: 10px 18px; align-content: start; }
+  #secOrg > h2, #secOrg > p, #secOrg > .org-log { grid-column: 1 / -1; }
+}
+#secOrg > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stations { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.stations .btn { padding: 6px 2px; font-size: 11px; min-height: 40px; line-height: 1.15; }
+.stations .btn small { display: block; color: var(--muted); font-size: 10px; }
+#orgMoods, #orgDrive { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+.org-status { font-size: 14px; line-height: 1.45; min-height: 4.2em; }
+.org-status b { color: var(--accent2); font-weight: 600; }
+.org-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.org-log ol { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.btn.toggle.org.on { background: linear-gradient(90deg, #1fa37a, #7c5cff, #ff1e8c); border-color: transparent; color: #fff; }
+#btnAuto.muted-org { opacity: 0.45; }

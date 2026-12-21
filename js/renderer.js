@@ -40,7 +40,7 @@ window.SV = window.SV || {};
     hsl[1] = Math.max(0, Math.min(1, hsl[1] * sat));
     return hslToRgb(hsl);
   };
-  const TRANS = { blend: 0, dissolve: 1, radial: 2, zoom: 3 };
+  const TRANS = { blend: 0, dissolve: 1, radial: 2, zoom: 3, grow: 4 };
   // Zufallsfaktor fuer Dauern: chaos 0 = immer 1, chaos 1 = etwa x0,3 bis x3
   const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return (u - 2) / 0.58; };
   const jitter = chaos => Math.exp(gauss() * chaos * 0.6);
@@ -456,6 +456,11 @@ window.SV = window.SV || {};
           tempoT: 0, tempoL: 0, tempo: 1, zoom: 1, breath: 0, amt: 0 };
       }
       const e = this.evo;
+      // Organismus: Aufloesung eines Spannungsbogens stoesst sofort eine neue Form an
+      if (s.orgKick != null && s.orgKick !== this.orgKick) {
+        if (this.orgKick != null && !e.morphing && amt > 0) e.next = this.beatT;
+        this.orgKick = s.orgKick;
+      }
       if (e.morphing) {
         e.k = Math.min(1, e.k + dt * bps / E.morphBeats);
         if (e.k >= 1) { e.a = e.b; e.sa = e.sb; e.k = 0; e.morphing = false; }

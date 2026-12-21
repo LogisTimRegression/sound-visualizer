@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="23">
+<meta name="sv-build" content="24">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=23">
+<link rel="stylesheet" href="css/app.css?v=24">
 </head>
 <body>
 
@@ -60,6 +60,7 @@
       <div class="modes" id="modes"></div>
       <div class="row">
         <button id="btnAuto" class="btn toggle">Autopilot</button>
+        <button id="btnOrgQuick" class="btn toggle org" title="Organismus: Bild entwickelt sich selbst weiter (Taste D)">Organismus</button>
         <label class="inline">Wechsel alle
           <select id="selBars"><option>8</option><option>16</option><option>32</option><option>64</option></select> Takte</label>
       </div>
@@ -166,6 +167,42 @@
       <p class="muted small">Auto erkennt den Stil aus Tempo, Energie und Rhythmusdichte. Ein fester Stil grenzt die Tempo-Erkennung ein und setzt Modi, Farben, Tempo und Blitze passend.</p>
     </section>
     </div>
+    <!-- Organismus -->
+    <section class="card" id="secOrg">
+      <h2>Organismus <span class="muted small" id="orgState"></span></h2>
+      <div class="org-main">
+        <div class="row big">
+          <button id="btnOrg" class="btn toggle org">Organismus</button>
+          <button id="btnOrgHold" class="btn toggle" title="Aktuelle Gattung bleibt, keine Pointen">Halten</button>
+          <button id="btnOrgNext" class="btn" title="Neue Gattung auf dem nächsten Taktanfang (Taste .)">Nächstes Kapitel</button>
+        </div>
+        <div class="org-status" id="orgStatus"></div>
+        <div class="org-bars">
+          <div><small>Spannung</small><div class="mini"><i id="orgTension"></i></div></div>
+          <div><small>Lautstärke im Abend</small><div class="mini"><i id="orgLoud"></i></div></div>
+        </div>
+      </div>
+      <div class="org-phase">
+        <div class="segs" id="orgDrive"></div>
+        <label class="slider">Partyphase <output id="oOrgPhase"></output>
+          <input id="inOrgPhase" type="range" min="0" max="6" step="0.01"></label>
+        <div class="stations" id="orgStations"></div>
+        <div class="row" id="orgEveRow">
+          <label class="inline">Abend dauert <select id="selOrgHours"></select> h</label>
+          <button id="btnOrgEve" class="btn" title="Abendverlauf und Peak-Gedächtnis neu beginnen">Abend neu starten</button>
+        </div>
+      </div>
+      <div class="org-mood">
+        <small class="muted">Stimmung</small>
+        <div class="segs" id="orgMoods"></div>
+        <label class="slider" title="wie schnell sich Kapitel ablösen und das Genom wandert">Lebendigkeit <output id="oOrgLife"></output>
+          <input id="inOrgLife" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider" title="wie oft Pointen kommen (0 = nie)">Überraschung <output id="oOrgSurprise"></output>
+          <input id="inOrgSurprise" type="range" min="0" max="1" step="0.01"></label>
+      </div>
+      <details class="fold org-log"><summary><span class="muted small">Verlauf</span></summary><ol id="orgLog"></ol></details>
+      <p class="muted small">Organismus ersetzt den Autopiloten: Jede Gattung (Modus) wächst über viele Takte aus einer verwandten heraus, Farben folgen einem Lebenszyklus entlang der Partyphase, je Kapitel ein Spannungsbogen, der sich auf dem Drop auflöst, selten eine Pointe auf dem Taktanfang. „Folgt Musik“ erkennt Phase und Stimmung aus Tempo, Lautstärke im Vergleich zum bisherigen Abend, Perkussivität und Klangfarbe; die Knöpfe übersteuern.</p>
+    </section>
     <!-- Clips -->
     <section class="card" id="secClips">
       <h2>Clips <span class="muted small" id="clipState"></span></h2>
@@ -209,18 +246,19 @@
     </section>
   </div>
 
-  <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
+  <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · D Organismus · . nächstes Kapitel · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=23"></script>
-<script src="js/theme.js?v=23"></script>
-<script src="js/safety.js?v=23"></script>
-<script src="js/audio.js?v=23"></script>
-<script src="js/shaders.js?v=23"></script>
-<script src="js/clips.js?v=23"></script>
-<script src="js/renderer.js?v=23"></script>
-<script src="js/autopilot.js?v=23"></script>
-<script src="js/style.js?v=23"></script>
-<script src="js/app.js?v=23"></script>
+<script src="js/flags.js?v=24"></script>
+<script src="js/theme.js?v=24"></script>
+<script src="js/safety.js?v=24"></script>
+<script src="js/audio.js?v=24"></script>
+<script src="js/shaders.js?v=24"></script>
+<script src="js/clips.js?v=24"></script>
+<script src="js/renderer.js?v=24"></script>
+<script src="js/autopilot.js?v=24"></script>
+<script src="js/style.js?v=24"></script>
+<script src="js/organism.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
 </body>
 </html>

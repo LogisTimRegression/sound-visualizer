@@ -133,6 +133,102 @@ SV.theme = {
     modes: { fog: 1, oil: 1, ink: 1, lava: 1, metamorph: 1, space: 1, biocyber: 1, river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1, prism: 1, cliprays: 1, clipmap: 1, clipedge: 1, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 1 }
   },
 
+  // Organismus: entwickelt sich selbst weiter (js/organism.js). Partybogen aus 7 Stationen, dazwischen stufenlos.
+  // Jede Station ist ein Stil-Profil (Felder wie unter styles) plus:
+  //   life: Farbgeschichte (Lebenszyklus), zwei Varianten a/b, zwischen denen langsam gedriftet wird
+  //   sat: Saettigung, tension: Hoehe des Spannungsbogens je Kapitel (0..1),
+  //   chapterBars: Laenge eines Kapitels (Takte), growBars: wie lange die neue Gattung aus der alten herauswaechst
+  //   parts: Faktor auf den Partikel-Regler, sub: Genres zur Orientierung
+  organism: {
+    stations: [
+      { name: 'Ankommen', sub: 'Disco, Pop-House, Nu-Disco', life: 'Keimen', bpm: { center: 118 },
+        a: ['#1c0b2e', '#ff6fa8', '#ffd36e'], b: ['#0b2a2e', '#3fd6c0', '#ffe9a8'],
+        speed: 0.7, flash: 0.25, pulseDecaySec: 0.4, sway: 0.5, kick: 0.35, burst: 0, trip: 0.1, dim: 0.92, sat: 1.0,
+        feedback: 0.7, fbZoom: 1.004, fbRot: 0.0006, tension: 0.35, chapterBars: [64, 128], growBars: [16, 32], parts: 1.4,
+        modes: { lava: 1, cells: 1, oil: 0.9, hopper: 0.8, fields: 0.8, foil: 0.6, ink: 0.6, waves: 0.6, fog: 0.5, metamorph: 0.5, river: 0.5 } },
+      { name: 'Einstimmen', sub: 'Deep House, Soulful', life: 'Wachsen', bpm: { center: 122 },
+        a: ['#06261f', '#1fa37a', '#ffc46b'], b: ['#0a1838', '#2f8fd6', '#9ff0c8'],
+        speed: 0.85, flash: 0.4, pulseDecaySec: 0.3, sway: 0.35, kick: 0.5, burst: 0, trip: 0.2, dim: 0.95, sat: 1.0,
+        feedback: 0.72, fbZoom: 1.005, fbRot: 0.0008, tension: 0.5, chapterBars: [64, 128], growBars: [16, 32], parts: 1,
+        modes: { river: 1, fog: 1, aurora: 0.9, ink: 0.8, cells: 0.8, prism: 0.8, waves: 0.8, metamorph: 0.7, rays: 0.6, fibers: 0.5 } },
+      { name: 'Aufbau', sub: 'Tech House, Melodic Techno', life: 'Blühen', bpm: { center: 126 },
+        a: ['#2a0838', '#e0207a', '#ff9a3c'], b: ['#140a40', '#8a3cff', '#ff6fd0'],
+        speed: 1.0, flash: 0.6, pulseDecaySec: 0.22, sway: 0.2, kick: 0.75, burst: 0, trip: 0.35, dim: 1, sat: 1.1,
+        feedback: 0.7, fbZoom: 1.008, fbRot: 0.0012, tension: 0.75, chapterBars: [48, 96], growBars: [8, 24], parts: 0.9,
+        modes: { fibers: 1, cells: 0.9, rays: 0.9, prism: 0.9, biocyber: 0.8, space: 0.7, metamorph: 0.7, fog: 0.7, beams: 0.5, pulse: 0.5 } },
+      { name: 'Peak', sub: 'Peak-Time Techno, Trance', life: 'Hochblüte', bpm: { center: 132 },
+        a: ['#14002e', '#ff1e8c', '#00f0ff'], b: ['#001a2e', '#ffe600', '#ff2e6a'],
+        speed: 1.3, flash: 0.9, pulseDecaySec: 0.16, sway: 0.1, kick: 1.0, burst: 0, trip: 0.65, dim: 1, sat: 1.25,
+        feedback: 0.72, fbZoom: 1.012, fbRot: 0.002, tension: 1.0, chapterBars: [32, 96], growBars: [8, 16], parts: 0.8,
+        modes: { space: 1, biocyber: 1, fibers: 1, rays: 0.9, beams: 0.9, shapes: 0.8, pulse: 0.8, cells: 0.7, prism: 0.7, hopper: 0.6 } },
+      { name: 'Rave', sub: 'Hard Techno, DnB, Hardstyle', life: 'Ekstase', bpm: { center: 150 },
+        a: ['#0a0018', '#ff0030', '#ffffff'], b: ['#120030', '#7d00ff', '#39ff14'],
+        speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.1, sway: 0.05, kick: 0.9, burst: 0, trip: 0.8, dim: 1, sat: 1.3,
+        feedback: 0.62, fbZoom: 1.018, fbRot: 0.003, tension: 1.0, chapterBars: [32, 64], growBars: [4, 12], parts: 0.7,
+        modes: { space: 1, beams: 1, pulse: 1, shapes: 0.9, biocyber: 0.9, fibers: 0.8, hopper: 0.8, rays: 0.7 } },
+      { name: 'Ausklang', sub: 'Afterhour, Hypnotic, Dark', life: 'Welken', bpm: { center: 124 },
+        a: ['#120006', '#8a1030', '#d0682c'], b: ['#0a0418', '#4a1a6e', '#c03a6a'],
+        speed: 0.7, flash: 0.25, pulseDecaySec: 0.35, sway: 0.3, kick: 0.55, burst: 0, trip: 0.45, dim: 0.75, sat: 0.85,
+        feedback: 0.88, fbZoom: 1.004, fbRot: 0.0012, tension: 0.5, chapterBars: [64, 128], growBars: [16, 32], parts: 0.6,
+        modes: { metamorph: 1, ink: 1, nebula: 0.9, fog: 0.8, fibers: 0.7, cells: 0.7, prism: 0.6, biocyber: 0.5, space: 0.5 } },
+      { name: 'Chill-out', sub: 'Ambient, Downtempo, Stille', life: 'Ruhen', bpm: { center: 90 },
+        a: ['#020818', '#1d3a6e', '#9fb8d8'], b: ['#06141a', '#2a6a74', '#e8d8b0'],
+        speed: 0.35, flash: 0, pulseDecaySec: 1.0, sway: 0.9, kick: 0.05, burst: 0, trip: 0.2, dim: 0.7, sat: 0.8,
+        feedback: 0.9, fbZoom: 1.002, fbRot: 0.0005, tension: 0.15, chapterBars: [64, 128], growBars: [24, 48], parts: 0.8,
+        modes: { aurora: 1, waves: 1, nebula: 1, fog: 0.9, river: 0.9, oil: 0.8, fields: 0.8, lava: 0.6 } }
+    ],
+    modeDefault: 0.3,        // Gewicht fuer Modi, die eine Station nicht nennt
+    // Stimmungen: Faerbung ueber der Phase, automatisch aus der Musik erkannt (oder per Knopf uebersteuert).
+    // hue: Farbton-Verschiebung, satF/speedF/kickF/swayF/dimF: Faktoren, tripAdd/fbAdd: Zuschlag, modes: Gewichtsfaktoren
+    moods: {
+      none:   { name: 'Neutral' },
+      funky:  { name: 'Funky', hint: 'gute Laune, Disco, House', hue: 18, satF: 1.15, speedF: 1.05, tripAdd: 0, kickF: 1, swayF: 1.2, fbAdd: -0.04,
+                modes: { lava: 1.6, hopper: 1.6, cells: 1.3, oil: 1.3, fields: 1.3, foil: 1.2, nebula: 0.6, biocyber: 0.6 } },
+      deep:   { name: 'Tief', hint: 'Deep House, Dub, warm und tragend', hue: -25, satF: 0.9, speedF: 0.85, tripAdd: 0, kickF: 0.85, swayF: 1.5, fbAdd: 0.06,
+                modes: { river: 1.6, fog: 1.5, waves: 1.4, aurora: 1.3, ink: 1.3, beams: 0.4, pulse: 0.4, shapes: 0.4 } },
+      hard:   { name: 'Hart', hint: 'Techno, Industrial, Hard', hue: -10, satF: 1.1, speedF: 1.15, tripAdd: 0.1, kickF: 1.2, swayF: 0.6, fbAdd: 0.02,
+                modes: { biocyber: 1.6, space: 1.5, beams: 1.5, shapes: 1.4, pulse: 1.4, fibers: 1.2, lava: 0.4, fields: 0.4, foil: 0.5 } },
+      atmo:   { name: 'Atmosphärisch', hint: 'Ambient, flächig, kaum Beat', hue: 30, satF: 0.85, speedF: 0.7, tripAdd: 0.05, kickF: 0.4, swayF: 1.6, fbAdd: 0.08, dimF: 0.9,
+                modes: { aurora: 1.7, nebula: 1.6, waves: 1.4, prism: 1.4, fog: 1.3, pulse: 0.2, shapes: 0.2, beams: 0.3, hopper: 0.3 } },
+      intro:  { name: 'Introspektiv', hint: 'dunkel, hypnotisch, nach innen', hue: -140, satF: 0.7, speedF: 0.8, tripAdd: 0.15, kickF: 0.8, swayF: 1, fbAdd: 0.07, dimF: 0.8,
+                modes: { metamorph: 1.7, ink: 1.5, nebula: 1.4, fibers: 1.3, prism: 1.2, hopper: 0.3, lava: 0.4, foil: 0.4 } }
+    },
+    // Stimmungserkennung: Merkmale werden ueber smoothSec geglaettet, Wechsel erst nach holdSec Vorsprung
+    moodDetect: { smoothSec: 30, holdSec: 30, margin: 0.08 },
+    // Verwandtschaft der Gattungen: eine neue Gattung waechst meist aus einer verwandten
+    kin: {
+      river: ['waves', 'aurora', 'ink', 'fibers'], nebula: ['space', 'cells', 'aurora', 'fog'],
+      cells: ['fibers', 'lava', 'nebula', 'biocyber', 'metamorph'], fibers: ['biocyber', 'metamorph', 'rays'],
+      prism: ['rays', 'aurora', 'metamorph'], rays: ['fog', 'space', 'beams'], aurora: ['fields'],
+      fog: ['ink', 'fields'], oil: ['ink', 'foil', 'fields', 'lava'], ink: ['metamorph'], lava: ['fields', 'hopper'],
+      space: ['biocyber', 'beams'], biocyber: ['shapes'], waves: ['oil', 'foil'], hopper: ['pulse'],
+      pulse: ['shapes', 'beams'], shapes: ['beams'],
+      cliprays: ['prism', 'rays'], clipmap: ['fields', 'fog'], clipedge: ['biocyber', 'beams'], clipmelt: ['oil', 'ink']
+    },
+    chapterSec: [90, 360],   // Kapitel dauert mindestens/hoechstens so viele Sekunden
+    tabu: 4,                 // so viele zuletzt gezeigte Gattungen sind gesperrt
+    mutation: 0.12,          // Grundchance, dass eine ferne Gattung kommt (mal Ueberraschung)
+    glideSec: 25,            // Partyphase gleitet so weich zum eingestellten Wert (Regler bewegt nie ruckartig)
+    evening: { hours: [3, 4, 5, 6, 8], weights: [1.2, 1, 1, 1.2, 0.6, 0.8, 0.6] }, // Abendverlauf: Anteil je Station
+    // Folgt Musik: Station vor allem aus dem Tempo (bpm: Grenzen zwischen Ankommen|Einstimmen|Aufbau|Peak|Rave),
+    // Lautstaerke relativ zum bisherigen Abend schiebt um bis zu eine Station. Hoechstens eine Station je Schritt,
+    // Mindestverweildauer, Bestaetigung. Nach dem Peak fuehrt sinkende Energie in Ausklang statt zurueck zum Ankommen.
+    music: { bpm: [116, 122, 126, 136], minDwellMin: 3, holdSec: 45, peakMin: 6, warmupMin: 2 },
+    // Pointen: seltene Ueberraschungen, immer auf dem Taktanfang. gapSec: mittlerer Abstand bei Ueberraschung 1 bzw. knapp ueber 0
+    pointe: { gapSec: [180, 600], minGapSec: 150,
+      // Art: Gewicht, Dauer (Beats), wo im Partybogen (min..max Station)
+      kinds: {
+        still:   { name: 'Stillstand',   w: 1,   beats: 4,  st: [0, 6] },
+        flip:    { name: 'Farbkippen',   w: 1,   beats: 8,  st: [0, 5] },
+        mirror:  { name: 'Spiegelwelt',  w: 0.8, beats: 8,  st: [1, 5] },
+        dive:    { name: 'Sturz',        w: 0.8, beats: 8,  st: [2, 4] },
+        breath:  { name: 'Luft anhalten', w: 0.8, beats: 4, st: [1, 6] },
+        jump:    { name: 'Sprung',       w: 0.6, beats: 1,  st: [1, 5] }
+      } },
+    // Genom: langsame Zufallswege (Ornstein-Uhlenbeck) um das Stationsziel. sigma = typische Abweichung, tau = Traegheit (s)
+    genome: { hue: [30, 70], sat: [0.12, 50], speed: [0.22, 40], fb: [0.05, 60], trip: [0.12, 45], parts: [0.4, 30], mix: [1, 90] }
+  },
+
   // Eigene Videoclips
   clips: {
     fadeSec: 4,        // Ueberblendung beim Clip-Wechsel (Startwert, Regler im Steuerpult)
@@ -174,6 +270,15 @@ SV.theme = {
     clipAuto: true,    // Clips im Autopilot wechseln
     clipBars: 16,
     clipOnly: false,   // nur Clip-Modi, sobald Clips geladen sind
+    org: false,        // Organismus an (ersetzt den Autopiloten)
+    orgPhase: 0,       // Partyphase 0..6 (Ankommen .. Chill-out)
+    orgDrive: 'music', // music | evening | manual
+    orgHours: 5,       // Abendverlauf: Dauer in Stunden
+    orgEveStart: 0,    // Abendverlauf: Startzeit (ms)
+    orgMood: 'auto',   // Stimmung: auto | none | funky | deep | hard | atmo | intro
+    orgLife: 0.5,      // Lebendigkeit: wie schnell sich Kapitel abloesen
+    orgSurprise: 0.4,  // Ueberraschung: wie oft Pointen kommen (0 = nie)
+    orgHold: false,    // Halten: aktuelle Gattung bleibt
     clipSpeed: 0.4,    // Abspieltempo der Clips (0,4 = Zeitlupe, mit Frame-Blending fliessend)
     clipReact: false,   // Abspieltempo folgt leicht der Energie der Musik
     gain: 1.0,

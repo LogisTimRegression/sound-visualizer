@@ -33,6 +33,21 @@ Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Tast
 - **Übergänge** wie beim DJ: Blende, Auflösen, Kreis, Sog. Dauer in Beats (z. B. 16 bei Techno), sonst in Sekunden. Der Autopilot wechselt auf Taktgrenzen.
 - **Kontrast**: Nach einem Drop für 8 Takte Komplementärfarben.
 
+## Organismus
+
+Karte „Organismus“ im Steuerpult, Schalter auch in der Modus-Karte (Taste D). Direkt starten: `?view=dashboard&org=1`. Ist der Organismus an, ersetzt er den Autopiloten. Bei aus läuft alles wie vorher.
+
+- **Gattungen statt Moduswechsel**: Jedes Kapitel (1,5 bis 6 Minuten) bekommt eine neue Gattung, also einen Modus. Sie wächst über viele Takte aus der alten heraus („Verwachsen“: keimt an zwei Stellen, wächst entlang organischer Adern, an der Wachstumsfront leuchtet eine Membran). Meist folgt eine verwandte Gattung (z. B. Zellnebel → Plasmafasern → Bio-Cyber), selten eine ferne (Mutation). Die letzten 4 Gattungen sind gesperrt.
+- **Partybogen** mit 7 Stationen: Ankommen (Disco, Pop-House), Einstimmen (Deep House), Aufbau (Tech House, Melodic), Peak (Techno, Trance), Rave (Hard Techno, DnB), Ausklang (Afterhour, dunkel), Chill-out (Ambient). Jede Station setzt Tempo, Pumpen/Wiegen, Psychedelik, Nachleuchten, Blitze, bevorzugte Gattungen und eine Farbgeschichte (Keimen, Wachsen, Blühen, Hochblüte, Ekstase, Welken, Ruhen). Zwischen den Stationen wird stufenlos gemischt.
+- **Steuerung der Phase**: *Folgt Musik* (Standard): Die Station kommt vor allem aus dem Tempo (Grenzen 116/122/126/136 BPM). Lautstärke im Vergleich zum bisherigen Abend schiebt um eine Station. Gewechselt wird höchstens eine Station je Schritt, nach 45 s Bestätigung und frühestens 3 min nach dem letzten Wechsel. Nach 6 min Peak/Rave gilt der Peak als erreicht, danach führt sinkende Energie in den Ausklang statt zurück zum Ankommen. *Abendverlauf*: läuft über die gewählte Dauer. *Von Hand*: Regler oder Stations-Knöpfe. Regler bewegen übernimmt immer von Hand.
+- **Stimmung** (Auto oder Knopf): Funky, Tief, Hart, Atmosphärisch, Introspektiv, aus Tempo, Pulssicherheit, Perkussivität, Anschlagsdichte, Klangfarbe und Energie über ~30 s erkannt. Gewechselt wird erst, wenn eine andere Stimmung 30 s deutlich vorne liegt. Sie färbt Farbton, Sättigung, Tempo, Wiegen/Pumpen und die Wahl der Gattungen.
+- **Spannungsbogen** je Kapitel: verengen, entsättigen, abdunkeln, schneller werden. Die Auflösung kommt auf dem Drop oder am Kapitelende: Farbe blüht auf, Partikel, neue Form. Ein steigender Pegel (Build-up) baut zusätzlich Spannung auf.
+- **Pointen** (Regler Überraschung, 0 = nie): etwa alle 3 bis 10 min, immer auf dem Taktanfang: Stillstand, Farbkippen, Spiegelwelt, Sturz, Luft anhalten, Sprung. Helligkeit ändert sich dabei über mindestens einen halben Beat, die Blitzgrenzen bleiben.
+- **Genom**: Farbton, Sättigung, Tempo, Nachleuchten, Psychedelik, Partikeldichte und die Farbvariante wandern langsam zufällig (Ornstein-Uhlenbeck). Lebendigkeit macht Kapitel kürzer und die Wanderung schneller.
+- **Halten** friert die Gattung ein, **Nächstes Kapitel** (Taste .) wechselt auf dem nächsten Taktanfang. Statuszeile und „Verlauf“ zeigen Phase, Stimmung, Kapitel, Pointen. Der Zufallskeim steht im Verlauf und in der Browser-Konsole.
+- Manuelle Regler (Helligkeit, Farbton, Sättigung, Partikel, Psychedelik, Zufall, Wandel) wirken weiter, der Organismus legt sich darüber. Eine feste Palette (Farbe nach Stimmung aus) hat Vorrang vor der Farbgeschichte. Ein fester Stil wirkt nur noch auf die Tempo-Erkennung.
+- Werte in `js/theme.js` unter `organism`, Schalter `organism` in `js/flags.js`, Logik in `js/organism.js`.
+
 ## Eigene Clips
 
 Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult ziehen. Die Dateien bleiben im Browser auf diesem Gerät, in voller Qualität, nichts wird hochgeladen und nichts kommt ins Repo. Nach Neuladen der Seite neu wählen.
