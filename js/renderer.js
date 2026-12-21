@@ -79,7 +79,11 @@ window.SV = window.SV || {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
         'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2']);
-      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uState', 'uGrid', 'uF', 'uK', 'uInit', 'uSeed']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uState', 'uGrid', 'uF', 'uK', 'uInit', 'uSeed', 'uBang']);
+      this.bang = null;
+      this.bangSeen = null;
+      this.partSeedSeen = 0;
+      this.path = null;
       this.lifeView = this._rawProgram(SV.LIFE_VIEW, ['uState', 'uGrid']);
       this.lifeAmt = 0;
       this.lifeSeedSeen = 0;
@@ -313,6 +317,17 @@ window.SV = window.SV || {};
       this.rainT += dt * (0.6 + 0.4 * this.sm.slow) * Math.min(2, s.speed || 1);
 
       // Moduswechsel als DJ-Uebergang: Typ je Stil, Dauer in Beats (bei sicherem Tempo) oder Sekunden
+      // Urknall (Organismus): Schockwelle in der Lebensebene, Partikel fliegen strahlenfoermig, neue Gattung waechst aus dem Zentrum
+      const bng = s.life && s.life.bang;
+      if (bng && bng.id !== this.bangSeen) {
+        const fresh = this.bangSeen !== null;   // beim ersten Kontakt (z. B. spaet geoeffnete Ausgabe) nur uebernehmen
+        this.bangSeen = bng.id;
+        if (fresh) {
+          const asp0 = this.canvas.width / Math.max(1, this.canvas.height);
+          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true };
+        }
+      }
+      if (this.bang) { this.bang.t += dt; if (this.bang.t > 2.2) this.bang = null; }
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
       if (this.cur === null) this.cur = mode;
       if (mode !== this.cur) {
@@ -323,6 +338,8 @@ window.SV = window.SV || {};
         const types = sp.transitions || R.transitions;
         this.transType = TRANS[types[Math.floor(Math.random() * types.length)]] || 0;
         this.transSeed = Math.random() * 50;
+        // Ursprung des Verwachsens: Zentrum des Urknalls oder eine zufaellige Stelle
+        this.burstPos = this.bang ? [this.bang.px, this.bang.py] : [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.6];
         // Dauer: Regler "Uebergangstempo" und, je nach Zufall, mal kuerzer, mal laenger
         this.durF = jitter(chaos) / Math.max(0.1, s.transSpeed || 1);
       }
@@ -572,6 +589,9 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uF, this.lifeFK[0]);
       gl.uniform1f(pr.u.uK, this.lifeFK[1]);
       gl.uniform1i(pr.u.uState, 0);
+      const B = this.bang;
+      if (B && B.t < 2.0) gl.uniform4f(pr.u.uBang, B.x, B.y, Math.pow(B.t / 2.0, 0.7) * 1.35, 1);
+      else gl.uniform4f(pr.u.uBang, 0, 0, 0, 0);
       const seedBuf = new Float32Array(16);
       for (let n = 0; n < steps; n++) {
         seedBuf.fill(0);
@@ -667,27 +687,62 @@ window.SV = window.SV || {};
       const P = this.parts;
       const asp = this.canvas.width / Math.max(1, this.canvas.height);
       const spawn = (x, y, gen) => {
-        if (P.length >= MAXP) return;
+        if (P.length >= MAXP) return null;
         const c = this.pal[1 + Math.floor(Math.random() * 2)];
         const w = Math.random() < 0.3 ? [1, 1, 1] : c;
         // Form, Art des Verschwindens, Zufallswert, Dichte: jedes Ereignis anders
         const ty = [Math.floor(Math.random() * 5), Math.floor(Math.random() * 5), Math.random(), 0.25 + Math.random() * 0.6];
-        P.push({ x, y, age: 0, ty, life: 2.5 + Math.random() * 5.5 * (1 - 0.4 * this.react), size: (0.08 + Math.pow(Math.random(), 1.5) * 0.6) * (gen ? 0.6 : 1),
-          col: [w[0] * 0.8 + 0.2, w[1] * 0.8 + 0.2, w[2] * 0.8 + 0.2], gen, seeded: false, vx: (Math.random() - 0.5) * 0.03, vy: (Math.random() - 0.5) * 0.03 });
+        const q = { x, y, age: 0, ty, life: 2.5 + Math.random() * 5.5 * (1 - 0.4 * this.react), size: (0.08 + Math.pow(Math.random(), 1.5) * 0.6) * (gen ? 0.6 : 1),
+          col: [w[0] * 0.8 + 0.2, w[1] * 0.8 + 0.2, w[2] * 0.8 + 0.2], gen, seeded: false, vx: (Math.random() - 0.5) * 0.03, vy: (Math.random() - 0.5) * 0.03 };
+        P.push(q);
+        return q;
       };
-      const rnd = () => [(Math.random() - 0.5) * asp * 0.9, (Math.random() - 0.5) * 0.85];
+      // Bahn: eine durchgehende Linie, deren Richtung leicht zufaellig wandert, aber nie springt.
+      // Am Bildrand dreht sie sanft zur Mitte. Partikel entstehen an ihrer Spitze und ziehen mit ihr.
+      if (!this.path) this.path = { x: 0, y: 0, a: Math.random() * 6.283, w: 0 };
+      const pa = this.path;
+      const halfW = asp * 0.5 * 0.85, halfH = 0.4;
+      pa.w += -pa.w * dt / 2.5 + (0.5 + chaos) * Math.sqrt(dt) * gauss() * 0.6;
+      const edge = Math.max(Math.abs(pa.x) / halfW, Math.abs(pa.y) / halfH);
+      if (edge > 0.65) {
+        let da = Math.atan2(-pa.y, -pa.x) - pa.a;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        pa.w += da * (edge - 0.65) * 5 * dt;
+      }
+      pa.w = Math.max(-1.6, Math.min(1.6, pa.w));
+      pa.a += pa.w * dt;
+      const spd = (0.05 + 0.12 * (f.level || 0)) * Math.min(2, s.speed || 1);
+      const dir = [Math.cos(pa.a), Math.sin(pa.a)];
+      pa.x += dir[0] * spd * dt; pa.y += dir[1] * spd * dt;
+      const onPath = (back, gen) => {
+        const j = 0.035;
+        const q = spawn(pa.x - dir[0] * back + (Math.random() - 0.5) * j, pa.y - dir[1] * back + (Math.random() - 0.5) * j, gen);
+        if (q) { q.vx = dir[0] * spd * 0.5 + (Math.random() - 0.5) * 0.01; q.vy = dir[1] * spd * 0.5 + (Math.random() - 0.5) * 0.01; }
+      };
       if (amt > 0) {
-        // Beat: jeder 4. Schlag setzt einen Punkt auf einem ruhigen Kreis (berechenbar)
-        if (newBeat && f.beatCount % 4 === 0 && Math.random() < amt * (1 - chaos * 0.6)) {
-          const a = this.beatT * 0.39;
-          spawn(Math.cos(a) * 0.45 * asp * 0.5, Math.sin(a) * 0.3, 0);
-        }
-        // Zufall: Poisson-Ereignisse, dichter bei Energie, manchmal ganze Schauer
+        // Beat: jeder 4. Schlag setzt einen Punkt auf die Bahn (berechenbar)
+        if (newBeat && f.beatCount % 4 === 0 && Math.random() < amt * (1 - chaos * 0.6)) onPath(0, 0);
+        // Ereignisse entlang der Bahn, dichter bei Energie, manchmal ein Schauer entlang der Spur
         const rate = amt * (0.15 + 0.9 * chaos) * (0.4 + (f.level || 0));
         if (Math.random() < rate * dt) {
-          const [x, y] = rnd();
-          spawn(x, y, 0);
-          if (Math.random() < chaos * 0.25) for (let i = 0; i < 3; i++) { const [a, b] = rnd(); spawn(x * 0.5 + a * 0.3, y * 0.5 + b * 0.3, 1); }
+          onPath(0, 0);
+          if (Math.random() < chaos * 0.25) for (let i = 1; i <= 3; i++) onPath(i * 0.07, 1);
+        }
+        // Organismus: wo ein Lebewesen keimt, leuchtet es auf
+        const L = s.life;
+        if (L && L.amt > 0 && L.seeds) for (const sd of L.seeds) if (sd.id > this.partSeedSeen) {
+          this.partSeedSeen = sd.id;
+          if (Math.random() < 0.5) spawn((sd.x - 0.5) * asp, sd.y - 0.5, 1);
+        }
+        // Urknall: Ring aus Partikeln fliegt strahlenfoermig nach aussen
+        if (this.bang && this.bang.ring) {
+          this.bang.ring = false;
+          const n = 8, a0 = Math.random() * 6.283;
+          for (let i = 0; i < n; i++) {
+            const a = a0 + i * 6.283 / n;
+            const q = spawn(this.bang.px + Math.cos(a) * 0.05, this.bang.py + Math.sin(a) * 0.05, 1);
+            if (q) { q.vx = Math.cos(a) * 0.3; q.vy = Math.sin(a) * 0.3; }
+          }
         }
       }
       for (let i = P.length - 1; i >= 0; i--) {

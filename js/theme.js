@@ -228,6 +228,10 @@ SV.theme = {
       pulse: ['shapes', 'beams'], shapes: ['beams'],
       cliprays: ['prism', 'rays'], clipmap: ['fields', 'fog'], clipedge: ['biocyber', 'beams'], clipmelt: ['oil', 'ink']
     },
+    // Urknall: Wahrscheinlichkeit je Station, dass ein Kapitel mit Crescendo und Urknall endet (sonst weicher Uebergang).
+    // Ein Drop in der Musik, der ein Kapitel beendet, ist immer ein Urknall.
+    bang: [0.55, 0.65, 0.8, 0.9, 0.95, 0.5, 0.35],
+    crescendoBeats: 8,       // so viele Beats vor dem Urknall zieht sich alles zusammen
     chapterSec: [90, 360],   // Kapitel dauert mindestens/hoechstens so viele Sekunden
     tabu: 4,                 // so viele zuletzt gezeigte Gattungen sind gesperrt
     mutation: 0.12,          // Grundchance, dass eine ferne Gattung kommt (mal Ueberraschung)

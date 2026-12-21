@@ -202,8 +202,9 @@ void main(){
     } else {
       // Verwachsen (Organismus): die neue Gattung keimt an zwei Stellen und waechst entlang organischer Adern
       // in die alte hinein, an der Wachstumsfront leuchtet eine Membran, die im Takt atmet
-      vec2 s1 = 0.45 * vec2(sin(uTSeed * 1.7), cos(uTSeed * 2.3));
-      vec2 s2 = 0.5 * vec2(cos(uTSeed * 0.9 + 1.0), sin(uTSeed * 1.3 + 2.0));
+      // Keimpunkte: Ursprung (nach einem Urknall dessen Zentrum) und ein zweiter in der Naehe
+      vec2 s1 = uBurstPos;
+      vec2 s2 = uBurstPos + 0.4 * vec2(cos(uTSeed * 0.9 + 1.0), sin(uTSeed * 1.3 + 2.0));
       float d = min(length(p0 - s1), length(p0 - s2) * 1.15);
       float n = fbm(p0 * 2.2 + uTSeed);
       float vein = abs(fbm(p0 * 4.5 - uTSeed) - 0.5);
@@ -225,6 +226,8 @@ uniform sampler2D uState;
 uniform vec2 uGrid;
 uniform float uF, uK, uInit;
 uniform vec4 uSeed[4];   // x, y (uv), Radius (Bildhoehen), Staerke
+uniform vec4 uBang;      // Urknall: x, y (uv), Radius der Schockwelle (Bildhoehen), aktiv
+float sq(float x){ return x * x; }
 float dec(vec2 c){ return c.x + c.y / 255.0; }
 vec2 enc(float x){ x = clamp(x, 0.0, 0.9999); float h = floor(x * 255.0) / 255.0; return vec2(h, (x - h) * 255.0); }
 vec2 S(vec2 uv){ vec4 t = texture2D(uState, fract(uv)); return vec2(dec(t.rg), dec(t.ba)); }
@@ -250,6 +253,16 @@ void main(){
     d.x *= asp;
     float m = smoothstep(sd.z, sd.z * 0.4, length(d)) * sd.w;
     c = mix(c, vec2(0.45, 0.6), m);
+  }
+  // Urknall: eine Schockwelle fegt die Lebewesen nach aussen weg und schiebt Materie als Schale vor sich her
+  if (uBang.w > 0.0) {
+    vec2 d = uv - uBang.xy;
+    d -= floor(d + 0.5);
+    d.x *= asp;
+    float r = length(d), R = uBang.z;
+    float band = smoothstep(R - 0.3, R - 0.18, r) * smoothstep(R + 0.005, R - 0.04, r);
+    c = mix(c, vec2(1.0, 0.0), band * uBang.w);
+    c = mix(c, vec2(0.4, 0.65), exp(-sq((r - R) * 45.0)) * 0.7 * uBang.w);
   }
   gl_FragColor = vec4(enc(c.x), enc(c.y));
 }
