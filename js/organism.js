@@ -106,6 +106,7 @@ window.SV = window.SV || {};
       // Lebensebene: Wachstumsart, langsamer Zufallsweg, Keime
       this.lifeKind = null; this.lifeFK = [0.037, 0.06]; this.lifeDrift = [0, 0];
       this.seeds = []; this.seedId = 0;
+      this.bangN = 0; this.bangPos = [0.5, 0.5]; this.bangEnv = 0; this.seedAt = null;
       this.peakMs = 0; this.peak = false;
       this.since = performance.now();
     }
@@ -349,7 +350,8 @@ window.SV = window.SV || {};
         // Laenge in Takten, aber zeitlich begrenzt (ohne Puls zaehlt ein ruhiger innerer Takt)
         len: Math.max(16, Math.round(len)), t0: now0(),
         amp: prof.tension * (0.6 + 0.4 * this.r()),
-        grow: Math.max(4, grow)
+        grow: Math.max(4, grow),
+        bang: this.r() < this.O.bang[clamp(Math.round(this.phase || 0), 0, 6)]
       };
       if (next && next !== prev) {
         this.hist.unshift(prev);
@@ -361,6 +363,16 @@ window.SV = window.SV || {};
         + (next && next !== prev ? nm(prev) + ' → ' + nm(next) + (far ? ', Mutation' : '') : nm(this.ch.mode))
         + ' · Leben: ' + this.O.life.kinds[this.lifeKind].name + ' · ~' + Math.round(this.ch.len / this.bps / 6) / 10 + ' min');
       return next && next !== prev ? next : null;
+    }
+
+    /* Urknall: Schockwelle, danach keimt neues Leben im Zentrum (zwei Beats spaeter, nach der Welle) */
+    _bang() {
+      this.bangN++;
+      this.bangPos = [0.5 + (this.r() - 0.5) * 0.35, 0.5 + (this.r() - 0.5) * 0.3];
+      this.bangEnv = 1;
+      this.bloom = 1;
+      this.seedAt = this.bc + 2;
+      this._log('Urknall');
     }
 
     _schedulePointe(s, now) {
@@ -430,13 +442,19 @@ window.SV = window.SV || {};
       if (down && !s.orgHold) {
         const age = this.bc - ch.start;
         if (this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
-        else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
+        else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { this._bang(); mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
         else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, [this.r(), this.r()]); }
-        else if (u >= 1) mode = this._newChapter(s, prof, mm, '');
+        else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? 'Urknall' : ''); }
         // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
         if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1);
       } else if (down && this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
       this.bloom *= Math.exp(-dt * this.bps / 8);       // Aufbluehen klingt ueber ~2 Takte ab
+      this.bangEnv *= Math.exp(-dt / 1.2);
+      if (this.seedAt != null && this.bc >= this.seedAt) { this.seedAt = null; this._seed(5, this.bangPos); }
+      // Crescendo: in den letzten Beats vor einem Urknall zieht sich alles zusammen
+      const left = this.ch.len - (this.bc - this.ch.start);
+      const cres = this.ch.bang && !s.orgHold ? clamp(1 - left / O.crescendoBeats, 0, 1) : 0;
+      this.cres = cres;
 
       // Pointe: selten, immer auf dem Taktanfang
       const P = O.pointe;
@@ -470,15 +488,17 @@ window.SV = window.SV || {};
       const grow = this.ch.grow;
       const sp = {
         name: 'Organismus · ' + prof.name, bpm: { min: 70, max: 190, center: prof.bpmCenter },
-        speed: prof.speed * mm.speedF * Math.exp(this.g.speed) * (1 + 0.35 * tension) * lerp(1, 0.06, pv('still')) * (1 + 0.8 * pv('dive')),
+        speed: prof.speed * mm.speedF * Math.exp(this.g.speed) * (1 + 0.35 * tension) * lerp(1, 0.06, pv('still')) * (1 + 0.8 * pv('dive'))
+          * (1 - 0.35 * cres) * (1 + 0.7 * this.bangEnv),
         flash: prof.flash, flashEvery: prof.flashEvery, pulseDecaySec: prof.pulseDecaySec, energy: null,
         palette: { dark: cols, bright: cols },
         modeFadeSec: Math.min(60, grow / Math.max(0.5, this.bps)), minBars: 0,
         sway: prof.sway * mm.swayF, kick: prof.kick * mm.kickF, burst: 0, trip: prof.trip,
-        dim: clamp(prof.dim * mm.dimF * (1 - 0.22 * tension) * (1 + 0.12 * this.bloom) * (1 - 0.65 * pv('breath')), 0.15, 1.1),
+        dim: clamp(prof.dim * mm.dimF * (1 - 0.22 * tension) * (1 + 0.12 * this.bloom) * (1 - 0.65 * pv('breath')) * (1 - 0.25 * cres), 0.15, 1.1),
         transitions: ['grow'], transitionBeats: grow,
         feedback: clamp(prof.feedback + mm.fbAdd + this.g.fb, 0, 0.95),
-        fbZoom: prof.fbZoom + 0.004 * tension + 0.03 * pv('dive'), fbRot: prof.fbRot * (1 + this.g.speed),
+        // Crescendo: Sog nach innen (implodieren), Urknall: Schub nach aussen
+        fbZoom: prof.fbZoom + 0.004 * tension + 0.03 * pv('dive') - 0.008 * cres + 0.03 * this.bangEnv, fbRot: prof.fbRot * (1 + this.g.speed),
         modes: prof.modes
       };
       const view = Object.assign({}, s);
@@ -499,10 +519,12 @@ window.SV = window.SV || {};
       view.life = {
         amt: layer > 0 ? clamp(layer * prof.lifeAmt * (1 + 0.25 * this.bloom), 0, 1) : 0,
         // Lebenszyklus: unter Spannung wuchert es (mehr Nahrung), nach der Aufloesung stirbt es teilweise ab und keimt neu
-        f: clamp((LK.fk[0] + this.lifeDrift[0]) * (1 + 0.15 * tension), 0.01, 0.1),
+        // das Puzzle fuellt sich: im Lauf des Kapitels mehr Nahrung, im Crescendo am meisten
+        f: clamp((LK.fk[0] + this.lifeDrift[0]) * (1 + 0.15 * tension + 0.15 * clamp(u, 0, 1) + 0.15 * cres), 0.01, 0.1),
         k: clamp(LK.fk[1] + this.lifeDrift[1] * 0.4 + 0.009 * this.bloom, 0.044, 0.072),
-        rate: prof.lifeRate * (1 + 0.6 * tension + 0.5 * this.bloom) * lerp(0.7, 1.3, life) * (1 - 0.9 * pv('still')),
-        seeds: this.seeds, refract: O.life.refract
+        rate: prof.lifeRate * (1 + 0.6 * tension + 0.5 * this.bloom + cres) * lerp(0.7, 1.3, life) * (1 - 0.9 * pv('still')),
+        seeds: this.seeds, refract: O.life.refract,
+        bang: { id: this.bangN, x: this.bangPos[0], y: this.bangPos[1] }
       };
 
       this.info = {
@@ -515,6 +537,7 @@ window.SV = window.SV || {};
         phaseMin: (now - this.phaseSince) / 60000,
         dwellLeftMin: s.orgDrive === 'music' ? Math.max(0, this.dwellMin - (now - this.stLast) / 60000) : 0,
         eveLeftMin: s.orgDrive === 'evening' ? this._eveLeft(s) : null,
+        bangNext: !!this.ch.bang,
         lifeKind: O.life.kinds[this.lifeKind || 'mitosis'].name,
         bpm: this.det.bpm, loud: this._relLoud(), peak: this.peak, seed: this.seed, log: this.log
       };

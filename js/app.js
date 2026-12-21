@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '25';
+  const BUILD = '26';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism };
@@ -479,7 +479,7 @@
       $('orgStatus').innerHTML = '<b>' + inf.station + '</b> (' + inf.life + ', ' + inf.sub + ') seit ' + Math.floor(inf.phaseMin) + ' min' + phaseNext
         + '<br>Stimmung <b>' + moodName + '</b>' + (s.orgMood === 'auto' ? ' (erkannt)' : ' (von Hand)') + ' · Leben: <b>' + inf.lifeKind + '</b>'
         + '<br>Kapitel ' + inf.chapter + ': ' + (inf.prev && inf.prev !== inf.species ? nm(inf.prev) + ' → ' : '') + '<b>' + nm(inf.species) + '</b>'
-        + (s.orgHold ? ' · gehalten' : ' · noch ' + mmss(inf.chapterLeftSec) + ' von ' + mmss(inf.chapterSec) + ' min')
+        + (s.orgHold ? ' · gehalten' : ' · noch ' + mmss(inf.chapterLeftSec) + ' von ' + mmss(inf.chapterSec) + ' min' + (inf.bangNext ? ', endet mit Urknall' : ''))
         + (inf.pointe ? ' · Pointe: <b>' + inf.pointe + '</b>' : '')
         + '<br><span class="muted">Tempo ' + Math.round(inf.bpm) + ' BPM' + (inf.peak ? ' · Peak war schon' : '') + ' · Zufallskeim ' + inf.seed + '</span>';
       $('orgChap').style.width = Math.round(Math.min(1, 1 - inf.chapterLeftSec / Math.max(1, inf.chapterSec)) * 100) + '%';
