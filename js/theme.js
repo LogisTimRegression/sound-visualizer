@@ -141,42 +141,65 @@ SV.theme = {
   //   parts: Faktor auf den Partikel-Regler, sub: Genres zur Orientierung
   organism: {
     stations: [
-      { name: 'Ankommen', sub: 'Disco, Pop-House, Nu-Disco', life: 'Keimen', bpm: { center: 118 },
+      { name: 'Ankommen', lifeKinds: { bubbles: 1, spots: 1, mitosis: 0.8 }, lifeRate: 6, lifeAmt: 0.75,
+         sub: 'Disco, Pop-House, Nu-Disco', life: 'Keimen', bpm: { center: 118 },
         a: ['#1c0b2e', '#ff6fa8', '#ffd36e'], b: ['#0b2a2e', '#3fd6c0', '#ffe9a8'],
-        speed: 0.7, flash: 0.25, pulseDecaySec: 0.4, sway: 0.5, kick: 0.35, burst: 0, trip: 0.1, dim: 0.92, sat: 1.0,
+        speed: 0.9, flash: 0.25, pulseDecaySec: 0.4, sway: 0.55, kick: 0.4, burst: 0, trip: 0.25, dim: 0.92, sat: 1.0,
         feedback: 0.7, fbZoom: 1.004, fbRot: 0.0006, tension: 0.35, chapterBars: [64, 128], growBars: [16, 32], parts: 1.4,
         modes: { lava: 1, cells: 1, oil: 0.9, hopper: 0.8, fields: 0.8, foil: 0.6, ink: 0.6, waves: 0.6, fog: 0.5, metamorph: 0.5, river: 0.5 } },
-      { name: 'Einstimmen', sub: 'Deep House, Soulful', life: 'Wachsen', bpm: { center: 122 },
+      { name: 'Einstimmen', lifeKinds: { coral: 1, mitosis: 0.8, worms: 0.6 }, lifeRate: 7, lifeAmt: 0.7,
+         sub: 'Deep House, Soulful', life: 'Wachsen', bpm: { center: 122 },
         a: ['#06261f', '#1fa37a', '#ffc46b'], b: ['#0a1838', '#2f8fd6', '#9ff0c8'],
-        speed: 0.85, flash: 0.4, pulseDecaySec: 0.3, sway: 0.35, kick: 0.5, burst: 0, trip: 0.2, dim: 0.95, sat: 1.0,
+        speed: 1.0, flash: 0.4, pulseDecaySec: 0.3, sway: 0.4, kick: 0.55, burst: 0, trip: 0.32, dim: 0.95, sat: 1.0,
         feedback: 0.72, fbZoom: 1.005, fbRot: 0.0008, tension: 0.5, chapterBars: [64, 128], growBars: [16, 32], parts: 1,
         modes: { river: 1, fog: 1, aurora: 0.9, ink: 0.8, cells: 0.8, prism: 0.8, waves: 0.8, metamorph: 0.7, rays: 0.6, fibers: 0.5 } },
-      { name: 'Aufbau', sub: 'Tech House, Melodic Techno', life: 'Blühen', bpm: { center: 126 },
+      { name: 'Aufbau', lifeKinds: { veins: 1, coral: 0.8, mitosis: 0.7 }, lifeRate: 9, lifeAmt: 0.65,
+         sub: 'Tech House, Melodic Techno', life: 'Blühen', bpm: { center: 126 },
         a: ['#2a0838', '#e0207a', '#ff9a3c'], b: ['#140a40', '#8a3cff', '#ff6fd0'],
-        speed: 1.0, flash: 0.6, pulseDecaySec: 0.22, sway: 0.2, kick: 0.75, burst: 0, trip: 0.35, dim: 1, sat: 1.1,
+        speed: 1.15, flash: 0.6, pulseDecaySec: 0.22, sway: 0.2, kick: 0.75, burst: 0, trip: 0.45, dim: 1, sat: 1.1,
         feedback: 0.7, fbZoom: 1.008, fbRot: 0.0012, tension: 0.75, chapterBars: [48, 96], growBars: [8, 24], parts: 0.9,
         modes: { fibers: 1, cells: 0.9, rays: 0.9, prism: 0.9, biocyber: 0.8, space: 0.7, metamorph: 0.7, fog: 0.7, beams: 0.5, pulse: 0.5 } },
-      { name: 'Peak', sub: 'Peak-Time Techno, Trance', life: 'Hochblüte', bpm: { center: 132 },
+      { name: 'Peak', lifeKinds: { mitosis: 1, waves: 0.9, veins: 0.6 }, lifeRate: 12, lifeAmt: 0.6,
+         sub: 'Peak-Time Techno, Trance', life: 'Hochblüte', bpm: { center: 132 },
         a: ['#14002e', '#ff1e8c', '#00f0ff'], b: ['#001a2e', '#ffe600', '#ff2e6a'],
-        speed: 1.3, flash: 0.9, pulseDecaySec: 0.16, sway: 0.1, kick: 1.0, burst: 0, trip: 0.65, dim: 1, sat: 1.25,
+        speed: 1.45, flash: 0.9, pulseDecaySec: 0.16, sway: 0.1, kick: 1.0, burst: 0, trip: 0.75, dim: 1, sat: 1.25,
         feedback: 0.72, fbZoom: 1.012, fbRot: 0.002, tension: 1.0, chapterBars: [32, 96], growBars: [8, 16], parts: 0.8,
         modes: { space: 1, biocyber: 1, fibers: 1, rays: 0.9, beams: 0.9, shapes: 0.8, pulse: 0.8, cells: 0.7, prism: 0.7, hopper: 0.6 } },
-      { name: 'Rave', sub: 'Hard Techno, DnB, Hardstyle', life: 'Ekstase', bpm: { center: 150 },
+      { name: 'Rave', lifeKinds: { waves: 1, mitosis: 0.8 }, lifeRate: 16, lifeAmt: 0.55,
+         sub: 'Hard Techno, DnB, Hardstyle', life: 'Ekstase', bpm: { center: 150 },
         a: ['#0a0018', '#ff0030', '#ffffff'], b: ['#120030', '#7d00ff', '#39ff14'],
-        speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.1, sway: 0.05, kick: 0.9, burst: 0, trip: 0.8, dim: 1, sat: 1.3,
+        speed: 1.8, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.1, sway: 0.05, kick: 0.9, burst: 0, trip: 0.9, dim: 1, sat: 1.3,
         feedback: 0.62, fbZoom: 1.018, fbRot: 0.003, tension: 1.0, chapterBars: [32, 64], growBars: [4, 12], parts: 0.7,
         modes: { space: 1, beams: 1, pulse: 1, shapes: 0.9, biocyber: 0.9, fibers: 0.8, hopper: 0.8, rays: 0.7 } },
-      { name: 'Ausklang', sub: 'Afterhour, Hypnotic, Dark', life: 'Welken', bpm: { center: 124 },
+      { name: 'Ausklang', lifeKinds: { veins: 1, worms: 0.8, coral: 0.5 }, lifeRate: 7, lifeAmt: 0.75,
+         sub: 'Afterhour, Hypnotic, Dark', life: 'Welken', bpm: { center: 124 },
         a: ['#120006', '#8a1030', '#d0682c'], b: ['#0a0418', '#4a1a6e', '#c03a6a'],
-        speed: 0.7, flash: 0.25, pulseDecaySec: 0.35, sway: 0.3, kick: 0.55, burst: 0, trip: 0.45, dim: 0.75, sat: 0.85,
+        speed: 0.85, flash: 0.25, pulseDecaySec: 0.35, sway: 0.4, kick: 0.55, burst: 0, trip: 0.55, dim: 0.75, sat: 0.85,
         feedback: 0.88, fbZoom: 1.004, fbRot: 0.0012, tension: 0.5, chapterBars: [64, 128], growBars: [16, 32], parts: 0.6,
         modes: { metamorph: 1, ink: 1, nebula: 0.9, fog: 0.8, fibers: 0.7, cells: 0.7, prism: 0.6, biocyber: 0.5, space: 0.5 } },
-      { name: 'Chill-out', sub: 'Ambient, Downtempo, Stille', life: 'Ruhen', bpm: { center: 90 },
+      { name: 'Chill-out', lifeKinds: { coral: 1, spots: 0.7, bubbles: 0.6 }, lifeRate: 4, lifeAmt: 0.8,
+         sub: 'Ambient, Downtempo, Stille', life: 'Ruhen', bpm: { center: 90 },
         a: ['#020818', '#1d3a6e', '#9fb8d8'], b: ['#06141a', '#2a6a74', '#e8d8b0'],
-        speed: 0.35, flash: 0, pulseDecaySec: 1.0, sway: 0.9, kick: 0.05, burst: 0, trip: 0.2, dim: 0.7, sat: 0.8,
+        speed: 0.55, flash: 0, pulseDecaySec: 1.0, sway: 1.0, kick: 0.05, burst: 0, trip: 0.35, dim: 0.7, sat: 0.8,
         feedback: 0.9, fbZoom: 1.002, fbRot: 0.0005, tension: 0.15, chapterBars: [64, 128], growBars: [24, 48], parts: 0.8,
         modes: { aurora: 1, waves: 1, nebula: 1, fog: 0.9, river: 0.9, oil: 0.8, fields: 0.8, lava: 0.6 } }
     ],
+    // Lebensebene: lebt durchgehend ueber allen Gattungen (Reaktions-Diffusion). Jede Wachstumsart = [feed, kill]
+    life: {
+      grid: 160,             // Gitterhoehe (Breite nach Seitenverhaeltnis); mehr = feinere Lebewesen, mehr GPU
+      refract: 0.22,         // wie stark das Bild der Gattung um die Lebewesen fliesst
+      kinds: {
+        bubbles: { name: 'Blasen', fk: [0.098, 0.0555] },
+        spots:   { name: 'Punkte', fk: [0.03, 0.062] },
+        mitosis: { name: 'Zellteilung', fk: [0.0367, 0.0649] },
+        coral:   { name: 'Koralle', fk: [0.0545, 0.062] },
+        worms:   { name: 'Würmer', fk: [0.078, 0.061] },
+        veins:   { name: 'Adern', fk: [0.029, 0.057] },
+        waves:   { name: 'Wogen', fk: [0.014, 0.045] }
+      },
+      seedBars: 4,           // ungefaehr alle n Takte keimt irgendwo ein neues Lebewesen
+      drift: 0.0025          // langsamer Zufallsweg der Wachstumsart (feed/kill), Formen verwandeln sich
+    },
     modeDefault: 0.3,        // Gewicht fuer Modi, die eine Station nicht nennt
     // Stimmungen: Faerbung ueber der Phase, automatisch aus der Musik erkannt (oder per Knopf uebersteuert).
     // hue: Farbton-Verschiebung, satF/speedF/kickF/swayF/dimF: Faktoren, tripAdd/fbAdd: Zuschlag, modes: Gewichtsfaktoren
@@ -226,7 +249,7 @@ SV.theme = {
         jump:    { name: 'Sprung',       w: 0.6, beats: 1,  st: [1, 5] }
       } },
     // Genom: langsame Zufallswege (Ornstein-Uhlenbeck) um das Stationsziel. sigma = typische Abweichung, tau = Traegheit (s)
-    genome: { hue: [30, 70], sat: [0.12, 50], speed: [0.22, 40], fb: [0.05, 60], trip: [0.12, 45], parts: [0.4, 30], mix: [1, 90] }
+    genome: { hue: [30, 70], sat: [0.12, 50], speed: [0.25, 40], fb: [0.05, 60], trip: [0.18, 45], parts: [0.4, 30], mix: [1, 90] }
   },
 
   // Eigene Videoclips
@@ -279,6 +302,9 @@ SV.theme = {
     orgLife: 0.5,      // Lebendigkeit: wie schnell sich Kapitel abloesen
     orgSurprise: 0.4,  // Ueberraschung: wie oft Pointen kommen (0 = nie)
     orgHold: false,    // Halten: aktuelle Gattung bleibt
+    orgChapterMin: 0,  // Kapitellaenge in Minuten (0 = automatisch nach Phase und Lebendigkeit)
+    orgPhaseMin: 3,    // Folgt Musik: eine Phase dauert mindestens so viele Minuten
+    orgLifeLayer: 0.6, // Lebensebene: Staerke (0 = aus)
     clipSpeed: 0.4,    // Abspieltempo der Clips (0,4 = Zeitlupe, mit Frame-Blending fliessend)
     clipReact: false,   // Abspieltempo folgt leicht der Energie der Musik
     gain: 1.0,

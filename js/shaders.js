@@ -217,6 +217,53 @@ void main(){
 }
 `;
 
+
+/* Lebensebene: Reaktions-Diffusion (Gray-Scott) auf eigenem Gitter. Zustand in 8-Bit-Kanaelen gepackt
+   (rg = u, ba = v, je 16 Bit), damit es ohne Fliesskomma-Texturen ueberall laeuft (auch iPad). */
+SV.LIFE_SIM = `
+uniform sampler2D uState;
+uniform vec2 uGrid;
+uniform float uF, uK, uInit;
+uniform vec4 uSeed[4];   // x, y (uv), Radius (Bildhoehen), Staerke
+float dec(vec2 c){ return c.x + c.y / 255.0; }
+vec2 enc(float x){ x = clamp(x, 0.0, 0.9999); float h = floor(x * 255.0) / 255.0; return vec2(h, (x - h) * 255.0); }
+vec2 S(vec2 uv){ vec4 t = texture2D(uState, fract(uv)); return vec2(dec(t.rg), dec(t.ba)); }
+void main(){
+  vec2 px = 1.0 / uGrid;
+  vec2 uv = gl_FragCoord.xy * px;
+  vec2 c = uInit > 0.5 ? vec2(1.0, 0.0) : S(uv);
+  if (uInit < 0.5) {
+    vec2 lap = -c
+      + 0.2 * (S(uv + vec2(px.x, 0.0)) + S(uv - vec2(px.x, 0.0)) + S(uv + vec2(0.0, px.y)) + S(uv - vec2(0.0, px.y)))
+      + 0.05 * (S(uv + px) + S(uv - px) + S(uv + vec2(px.x, -px.y)) + S(uv + vec2(-px.x, px.y)));
+    float uvv = c.x * c.y * c.y;
+    c.x += lap.x - uvv + uF * (1.0 - c.x);
+    c.y += 0.5 * lap.y + uvv - (uF + uK) * c.y;
+  }
+  // Keime: Lebewesen entstehen
+  float asp = uGrid.x / uGrid.y;
+  for (int i = 0; i < 4; i++) {
+    vec4 sd = uSeed[i];
+    if (sd.w <= 0.0) continue;
+    vec2 d = uv - sd.xy;
+    d -= floor(d + 0.5);           // Torus: ueber den Rand hinweg
+    d.x *= asp;
+    float m = smoothstep(sd.z, sd.z * 0.4, length(d)) * sd.w;
+    c = mix(c, vec2(0.45, 0.6), m);
+  }
+  gl_FragColor = vec4(enc(c.x), enc(c.y));
+}
+`;
+SV.LIFE_VIEW = `
+uniform sampler2D uState;
+uniform vec2 uGrid;
+void main(){
+  vec4 t = texture2D(uState, gl_FragCoord.xy / uGrid);
+  float v = t.b + t.a / 255.0;
+  gl_FragColor = vec4(clamp(v * 2.6, 0.0, 1.0), 0.0, 0.0, 1.0);
+}
+`;
+
 /* Feedback-Pass: Szene + verschobene, verblassende Vergangenheit (Spuren, Sog, Farbdrift) */
 SV.FEEDBACK_SHADER = `
 uniform sampler2D uScene, uHist;
@@ -226,6 +273,10 @@ uniform vec4 uP[16];   // Partikel: x, y, Alter 0..1, Groesse
 uniform vec3 uPC[16];  // Partikelfarbe (schon mit Staerke multipliziert)
 uniform vec4 uPT[16];  // Form (0 Wolke, 1 Ring, 2 Spirale, 3 Faecher, 4 Strom), Verschwinden (0..4), Zufallswert, Dichte
 uniform float uPN;
+uniform sampler2D uLife;  // Lebensebene (dekodiert): r = Lebewesen-Dichte
+uniform vec2 uLPx;        // ein Gitterpunkt der Lebensebene in uv
+uniform float uLifeAmt, uLifePulse, uLifeRefr;
+uniform vec3 uLC1, uLC2;
 float h1(float n){ return fract(sin(n) * 43758.5453); }
 float sq(float x){ return x * x; }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
@@ -241,7 +292,25 @@ void main(){
   vec3 h = texture2D(uHist, c + 0.5).rgb;
   if (uHue > 0.0001) h = hueRot(h, uHue);
   h = max(h * uFb - 1.5 / 255.0, 0.0);
-  vec3 sc = texture2D(uScene, uv).rgb;
+  vec3 sc;
+  if (uLifeAmt > 0.001) {
+    // Lebensebene: Lebewesen brechen das Bild der Gattung (es fliesst um sie herum), Koerper leuchten,
+    // Membranen glimmen im Takt, dunkle Flaechen fuellen sich mit Leben
+    float v = texture2D(uLife, uv).r;
+    vec2 g = vec2(texture2D(uLife, uv + vec2(uLPx.x, 0.0)).r - texture2D(uLife, uv - vec2(uLPx.x, 0.0)).r,
+                  texture2D(uLife, uv + vec2(0.0, uLPx.y)).r - texture2D(uLife, uv - vec2(0.0, uLPx.y)).r);
+    sc = texture2D(uScene, uv + g * uLifeRefr * uLifeAmt).rgb;
+    float body = smoothstep(0.22, 0.6, v);
+    float edge = clamp(length(g) * 3.0, 0.0, 1.0);
+    vec3 skin = mix(uLC1, uLC2, smoothstep(0.45, 0.95, v));
+    float beat = 0.7 + 0.6 * uLifePulse;
+    float a = clamp(uLifeAmt * 1.4, 0.0, 1.0);
+    // im Koerper: Bild der Gattung heller und in die Hautfarbe gezogen, dunkle Stellen fuellen sich
+    sc = mix(sc, sc * 1.5 + skin * 0.3, body * a);
+    sc = max(sc, skin * body * 0.85 * a * beat);
+    // Membran: leuchtender Rand, atmet mit dem Beat
+    sc += mix(uLC2, vec3(1.0), 0.35) * edge * 0.9 * a * beat;
+  } else sc = texture2D(uScene, uv).rgb;
   vec3 col = max(sc, h);
   // Partikel-Ereignisse: viele feine Koerner unterschiedlicher Groesse, in verschiedenen Formen verteilt,
   // tauchen unterschiedlich auf und verfluechtigen sich unterschiedlich (laufen mit in die Spuren)
@@ -690,20 +759,24 @@ vec3 scene(vec2 uv, vec2 p){
 vec3 scene(vec2 uv, vec2 p){
   float field = 0.0;
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 7; i++) {
+  // Blasen ueber die ganze Bildbreite verteilt (Seitenverhaeltnis), groesser, damit kaum Flaeche leer bleibt
+  float hw = 0.5 * uRes.x / uRes.y;
+  for (int i = 0; i < 10; i++) {
     float fi = float(i);
     float sp = 0.05 + 0.03 * fract(fi * 0.37);
-    vec2 c = vec2(sin(fi * 2.3 + uTime * 0.04) * 0.7, sin(uTime * sp + fi * 1.9) * 0.45);
-    float rr = 0.09 + 0.05 * fract(fi * 0.71) + 0.02 * uBass;
+    vec2 c = vec2(sin(fi * 2.3 + uTime * 0.04) * hw * 0.85 + 0.08 * sin(uTime * 0.11 + fi), sin(uTime * sp + fi * 1.9) * 0.42);
+    float rr = 0.12 + 0.07 * fract(fi * 0.71) + 0.025 * uBass;
     float v = rr * rr / max(dot(p - c, p - c), 1e-4);
     field += v;
-    acc += pal(fi / 7.0 + uTime * 0.005) * v;
+    acc += pal(fi / 10.0 + uTime * 0.005) * v;
   }
   vec3 bc = acc / max(field, 1e-4);
   float blob = smoothstep(0.9, 1.15, field);
-  float glow = smoothstep(0.2, 0.9, field) * 0.3;
+  float glow = smoothstep(0.08, 0.9, field) * 0.4;
   float rim = exp(-sq((field - 1.0) * 6.0)) * 0.5;
-  vec3 col = uC0 * 0.12 + bc * (glow + blob * (0.75 + 0.4 * uLevel)) + mix(bc, vec3(1.0), 0.4) * rim;
+  // warmes Lampenglas im Hintergrund statt Schwarz
+  vec3 bgc = uC0 * 0.35 + uC1 * 0.12 * (0.6 + 0.4 * sin(p.y * 2.0 + uTime * 0.07));
+  vec3 col = bgc + bc * (glow + blob * (0.75 + 0.4 * uLevel)) + mix(bc, vec3(1.0), 0.4) * rim;
   return col;
 }`,
 
