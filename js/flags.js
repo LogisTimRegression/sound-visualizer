@@ -9,7 +9,8 @@ SV.flags = {
   clips: true,
   rainLayer: true,          // Ebene Regenscheibe (Regler im Steuerpult)
   particleLayer: true,      // Ebene Partikel (Regler im Steuerpult)              // Eigene Videoclips laden (Karte "Clips" und Clip-Modi)
-  autopilot: true,          // Autopilot-Funktion verfuegbar
+  autopilot: true,
+  organism: true,           // Organismus: Bild entwickelt sich selbst weiter, Partybogen und DJ-Stimmungen (Karte Organismus)          // Autopilot-Funktion verfuegbar
   autopilotStrobe: false,   // Darf der Autopilot selbst Strobe ausloesen? (aus: Strobe nur per Taste)
   bursts: false,            // Zufaellige Explosionsringe auf harten Bass (Tim: aus, 2026-12-18)
   evolution: true,          // Wandel: Formen, Groesse, Pulsieren, Tempo aendern sich phrasenweise (Regler im Steuerpult)

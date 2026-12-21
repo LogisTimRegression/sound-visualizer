@@ -134,7 +134,7 @@ void main(){
   vec2 p0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
   vec2 p = p0;
   // Uebergang "Sog": altes Bild dreht und zieht weg, neues waechst aus der Mitte
-  if (uTrans > 2.5) {
+  if (uTrans > 2.5 && uTrans < 3.5) {
     if (uRole < 0.5) p = rot(uProg * 1.2) * p * (1.0 + uProg * 1.5);
     else p *= 0.35 + 0.65 * uProg;
   }
@@ -197,8 +197,20 @@ void main(){
       float r = length(p0) + 0.06 * (vnoise(p0 * 5.0 + uTSeed) - 0.5);
       m = smoothstep(R, R - 0.12, r);
       col += uC2 * exp(-sq((r - R) * 16.0)) * (1.0 - q) * 1.2;
-    } else {
+    } else if (uTrans < 3.5) {
       m = smoothstep(0.05, 0.85, q);
+    } else {
+      // Verwachsen (Organismus): die neue Gattung keimt an zwei Stellen und waechst entlang organischer Adern
+      // in die alte hinein, an der Wachstumsfront leuchtet eine Membran, die im Takt atmet
+      vec2 s1 = 0.45 * vec2(sin(uTSeed * 1.7), cos(uTSeed * 2.3));
+      vec2 s2 = 0.5 * vec2(cos(uTSeed * 0.9 + 1.0), sin(uTSeed * 1.3 + 2.0));
+      float d = min(length(p0 - s1), length(p0 - s2) * 1.15);
+      float n = fbm(p0 * 2.2 + uTSeed);
+      float vein = abs(fbm(p0 * 4.5 - uTSeed) - 0.5);
+      float field = d * 0.8 + (n - 0.5) * 0.55 + vein * 0.25;
+      float th = q * 1.75 - 0.15 + 0.025 * sin(uBeatT * 3.1416);
+      m = (1.0 - smoothstep(th - 0.07, th + 0.07, field)) * smoothstep(0.0, 0.06, q);
+      col += mix(uC2, vec3(1.0), 0.2) * exp(-sq((field - th) * 22.0)) * (1.0 - q) * 0.7;
     }
   }
   gl_FragColor = vec4(col, m);

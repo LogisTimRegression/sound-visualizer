@@ -13,10 +13,10 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '23';
+  const BUILD = '24';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
-  const parts = { theme: !!(T.clips && T.clips.switchBars), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck };
+  const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism };
   const stale = pageBuild !== BUILD || scriptBuilds.some(b => b !== BUILD) || Object.values(parts).some(v => !v);
   async function purge() {
     try {
@@ -58,6 +58,10 @@
     const mm = SV.MODES.find(m => m.id === d.mode);
     if (!mm || !SV.modeAllowed(mm, d)) d.mode = (SV.MODES.find(m => SV.modeAllowed(m, d)) || SV.MODES[0]).id;
     if (!F.autopilot) d.autopilot = false;
+    // ?org=1 startet direkt im Organismus ("eigene Version"), ?org=0 schaltet ihn aus
+    if (params.has('org')) d.org = params.get('org') !== '0';
+    if (!F.organism) d.org = false;
+    if (!['music', 'evening', 'manual'].includes(d.orgDrive)) d.orgDrive = 'music';
     d.blackout = false;
     d.strobe = { active: false, cooldown: 0, left: 0 };
     if (d.style !== 'auto' && !T.styles[d.style]) d.style = 'auto';
@@ -68,7 +72,7 @@
     return d;
   }
   function saveState(s) {
-    const { strobe, blackout, styleId, styleP, accentHue, clipCount, clipKey, clipLook, ...keep } = s;
+    const { strobe, blackout, styleId, styleP, accentHue, clipCount, clipKey, clipLook, orgKick, ...keep } = s;
     try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch (e) { /* voll/privat */ }
   }
 
@@ -151,7 +155,10 @@
 
     // Renderer: Solo = Vollbild-Buehne, Steuerpult = Vorschau
     let renderer = null;
-    const getInput = () => ({ f: engine.f, s });
+    // Renderer bekommt den abgeleiteten Zustand: im Organismus mit dessen Ueberlagerungen, sonst s selbst
+    let view = s;
+    const org = F.organism ? new SV.Organism() : null;
+    const getInput = () => ({ f: engine.f, s: view });
     const deck = F.clips ? new SV.ClipDeck() : null;
     if (solo) {
       $('stage').classList.remove('hidden');
@@ -377,6 +384,102 @@
     $('selBars').value = String(s.autopilotBars);
     $('selBars').addEventListener('change', () => { s.autopilotBars = parseInt($('selBars').value, 10); changed(); });
 
+    /* --- Organismus --- */
+    const O = T.organism;
+    const orgDriveBtns = {}, orgMoodBtns = {}, orgStBtns = [];
+    function setOrg(on) {
+      s.org = !!on && !!F.organism;
+      if (s.org && org) org.ch = null;   // neues erstes Kapitel mit der laufenden Gattung, Gehoertes bleibt
+      if (!s.org) pilot.reset();
+      refresh(); changed();
+    }
+    if (F.organism) {
+      $('btnOrg').addEventListener('click', () => setOrg(!s.org));
+      $('btnOrgQuick').addEventListener('click', () => setOrg(!s.org));
+      $('btnOrgHold').addEventListener('click', () => { s.orgHold = !s.orgHold; refresh(); changed(); });
+      $('btnOrgNext').addEventListener('click', () => { if (org) org.forceNext = true; if (!s.org) setOrg(true); });
+      for (const [id, label, tip] of [['music', 'Folgt Musik', 'Phase aus Tempo und Lautstärke'], ['evening', 'Abendverlauf', 'Phase läuft über die eingestellte Dauer'], ['manual', 'Von Hand', 'Phase nur per Regler']]) {
+        const b = document.createElement('button');
+        b.className = 'btn toggle'; b.textContent = label; b.title = tip;
+        b.addEventListener('click', () => {
+          s.orgDrive = id;
+          if (id === 'evening' && !s.orgEveStart) s.orgEveStart = Date.now();
+          if (id === 'music' && org) org.station = Math.round(s.orgPhase || 0);
+          refresh(); changed();
+        });
+        $('orgDrive').appendChild(b); orgDriveBtns[id] = b;
+      }
+      O.stations.forEach((st, i) => {
+        const b = document.createElement('button');
+        b.className = 'btn'; b.title = st.name + ': ' + st.sub;
+        b.innerHTML = st.name + '<small>' + st.life + '</small>';
+        b.addEventListener('click', () => { s.orgPhase = i; s.orgDrive = 'manual'; refresh(); changed(); });
+        $('orgStations').appendChild(b); orgStBtns.push(b);
+      });
+      const ph = $('inOrgPhase');
+      ph.addEventListener('input', () => { s.orgPhase = parseFloat(ph.value); s.orgDrive = 'manual'; refresh(); changed(); });
+      for (const h of O.evening.hours) { const o = document.createElement('option'); o.textContent = h; $('selOrgHours').appendChild(o); }
+      $('selOrgHours').value = String(s.orgHours);
+      $('selOrgHours').addEventListener('change', () => { s.orgHours = parseFloat($('selOrgHours').value); changed(); });
+      $('btnOrgEve').addEventListener('click', () => {
+        s.orgEveStart = Date.now();
+        if (org) { org.peak = false; org.peakMs = 0; org.dbHist = []; org.station = 0; org._log('Abend neu gestartet'); }
+        s.orgPhase = 0;
+        refresh(); changed();
+      });
+      for (const id of ['auto'].concat(Object.keys(O.moods))) {
+        const b = document.createElement('button');
+        b.className = 'btn toggle';
+        b.textContent = id === 'auto' ? 'Auto' : O.moods[id].name;
+        if (O.moods[id] && O.moods[id].hint) b.title = O.moods[id].hint;
+        b.addEventListener('click', () => { s.orgMood = id; refresh(); changed(); });
+        $('orgMoods').appendChild(b); orgMoodBtns[id] = b;
+      }
+      slider('inOrgLife', 'oOrgLife', 'orgLife', v => v < 0.15 ? 'gemächlich' : v > 0.85 ? 'quirlig' : Math.round(v * 100) + ' %');
+      slider('inOrgSurprise', 'oOrgSurprise', 'orgSurprise', v => v < 0.01 ? 'nie' : v > 0.85 ? 'oft' : Math.round(v * 100) + ' %');
+    } else {
+      $('secOrg').classList.add('hidden');
+      $('btnOrgQuick').classList.add('hidden');
+    }
+    function orgUi() {
+      if (!F.organism) return;
+      const on = !!s.org, inf = org && org.info;
+      $('btnOrg').classList.toggle('on', on);
+      $('btnOrgQuick').classList.toggle('on', on);
+      $('btnAuto').classList.toggle('muted-org', on);
+      $('btnOrgHold').classList.toggle('on', !!s.orgHold);
+      for (const [id, b] of Object.entries(orgDriveBtns)) b.classList.toggle('on', s.orgDrive === id);
+      for (const [id, b] of Object.entries(orgMoodBtns)) {
+        b.classList.toggle('on', s.orgMood === id);
+        b.classList.toggle('detected', s.orgMood === 'auto' && inf && inf.moodAuto === id);
+      }
+      const p = inf && on ? inf.phase : s.orgPhase || 0;
+      orgStBtns.forEach((b, i) => b.classList.toggle('on', Math.abs(p - i) < 0.5));
+      const ph = $('inOrgPhase');
+      if (document.activeElement !== ph) ph.value = String(s.orgPhase || 0);
+      $('oOrgPhase').textContent = O.stations[Math.round(p)].name + (s.orgDrive === 'manual' ? '' : ' · automatisch');
+      $('orgEveRow').classList.toggle('hidden', s.orgDrive !== 'evening');
+      const nm = id => (SV.MODES.find(m => m.id === id) || {}).name || id;
+      if (!on || !inf) {
+        $('orgState').textContent = on ? '· startet …' : '· aus';
+        $('orgStatus').innerHTML = on ? '' : 'Aus. Autopilot und Stil arbeiten wie gewohnt. Einschalten mit dem Knopf oder Taste D, direkt starten mit <code>?view=dashboard&amp;org=1</code>.';
+        return;
+      }
+      const moodName = inf.mood === 'none' ? 'neutral' : O.moods[inf.mood].name;
+      $('orgState').textContent = '· ' + inf.station + ' · Kapitel ' + inf.chapter;
+      $('orgStatus').innerHTML = '<b>' + inf.station + '</b> (' + inf.life + ', ' + inf.sub + ') · Stimmung <b>' + moodName + '</b>'
+        + (s.orgMood === 'auto' ? ' (erkannt)' : ' (von Hand)')
+        + '<br>Kapitel ' + inf.chapter + ': ' + (inf.prev && inf.prev !== inf.species ? nm(inf.prev) + ' → ' : '') + '<b>' + nm(inf.species) + '</b>'
+        + (s.orgHold ? ' · gehalten' : ' · noch ~' + inf.barsLeft + ' Takte')
+        + (inf.pointe ? ' · Pointe: <b>' + inf.pointe + '</b>' : '')
+        + '<br><span class="muted">Tempo ' + Math.round(inf.bpm) + ' BPM' + (inf.peak ? ' · Peak war schon' : '') + ' · Zufallskeim ' + inf.seed + '</span>';
+      $('orgTension').style.width = Math.round(Math.min(1, inf.tension) * 100) + '%';
+      $('orgLoud').style.width = Math.round(inf.loud * 100) + '%';
+      const lg = $('orgLog');
+      const html = inf.log.map(x => '<li>' + x + '</li>').join('');
+      if (lg.innerHTML !== html) lg.innerHTML = html;
+    }
+
     /* --- Paletten --- */
     const palBox = $('palettes');
     const palBtns = {};
@@ -478,6 +581,8 @@
         }
         const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
+        else if (k === 'd' && F.organism) setOrg(!s.org);
+        else if (k === '.' && F.organism && org) { org.forceNext = true; if (!s.org) setOrg(true); }
         else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
         else if (k === 'v' && deck) nextClip(true);
@@ -740,7 +845,8 @@
         b.classList.toggle('on', s.style === id);
         b.classList.toggle('detected', s.style === 'auto' && s.styleId === id);
       }
-      $('styleState').textContent = s.style === 'auto'
+      orgUi();
+      $('styleState').textContent = s.org ? '· Organismus steuert (Stil nur für die Tempo-Erkennung)' : s.style === 'auto'
         ? (s.styleId ? '· erkannt: ' + T.styles[s.styleId].name : '· erkennt …') : '· fest';
       $('btnLock').classList.toggle('on', engine.f.bpmLocked);
       refreshClips();
@@ -748,7 +854,7 @@
     refresh();
 
     let contrastUntil = 0;
-    let lastBeatUi = -1, lampOff = 0, lastTick = performance.now(), lastLocked = null;
+    let lastBeatUi = -1, lampOff = 0, lastTick = performance.now(), lastLocked = null, lastOrgUi = 0;
     function tick() {
       const now = performance.now();
       const dt = Math.min(0.1, (now - lastTick) / 1000);
@@ -768,7 +874,13 @@
       s.clipLook = clipLookOf(s.clipKey);
       { const cm = SV.MODES.find(x => x.id === s.mode);
         if (cm && cm.kind === 'clip' && s.clipLook && s.mode !== s.clipLook) { setMode(s.clipLook, false); refresh(); } }
-      if (s.autopilot && F.autopilot) {
+      if (s.org && org) {
+        // Organismus ersetzt den Autopiloten und liefert den abgeleiteten Zustand fuer den Renderer
+        const r = org.update(f, s, dt, now);
+        if (r.mode) { setMode(r.mode, false); refresh(); }
+        view = r.view;
+        view.mode = s.mode;
+      } else if (s.autopilot && F.autopilot) {
         const next = pilot.update(f, s, dt);
         if (next) { setMode(next, false); refresh(); }
         // Drop: fuer ein paar Takte Kontrastfarben (Komplementaer), danach zurueck
@@ -778,8 +890,10 @@
         }
       }
       s.accentHue = now < contrastUntil ? 180 : 0;
+      if (!s.org || !org) view = s;
+      else view.accentHue = Math.max(view.accentHue || 0, s.accentHue);
       clipTick(f, now);
-      if (bus) bus.post({ t: 'frame', f, s });
+      if (bus) bus.post({ t: 'frame', f, s: view });
     }
     setInterval(tick, 16);
 
@@ -798,6 +912,7 @@
       $('dbFill').classList.toggle('clip', db > -1);
       $('oDb').textContent = engine.running ? (db > -99 ? db.toFixed(0) + ' dB' : '–') : 'aus';
       if (lastLocked !== f.bpmLocked) { lastLocked = f.bpmLocked; refresh(); }
+      if (s.org && now - lastOrgUi > 250) { lastOrgUi = now; orgUi(); }
       const st = s.strobe;
       sb.classList.toggle('on', st.active);
       sb.classList.toggle('cool', st.cooldown > 0);
@@ -813,7 +928,7 @@
     requestAnimationFrame(ui);
 
     // Debug-/Testzugriff
-    SV.app = { engine, state: s, strobe, renderer, deck, addClips };
+    SV.app = { engine, state: s, strobe, renderer, deck, addClips, org, getView: () => view };
   }
 
   if (view === 'output') runOutput();
