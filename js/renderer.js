@@ -78,13 +78,15 @@ window.SV = window.SV || {};
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
-        'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2']);
-      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uState', 'uGrid', 'uF', 'uK', 'uInit', 'uSeed', 'uBang']);
+        'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2',
+        'uBangP', 'uBangSeed', 'uBangK2', 'uBangC']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK']);
       this.bang = null;
       this.bangSeen = null;
       this.partSeedSeen = 0;
       this.path = null;
-      this.lifeView = this._rawProgram(SV.LIFE_VIEW, ['uState', 'uGrid']);
+      this.lifeView = this._rawProgram(SV.LIFE_VIEW, ['uA', 'uB', 'uGrid']);
+      this.lifeT = 0;
       this.lifeAmt = 0;
       this.lifeSeedSeen = 0;
       this.lifeQ = [];
@@ -324,10 +326,10 @@ window.SV = window.SV || {};
         this.bangSeen = bng.id;
         if (fresh) {
           const asp0 = this.canvas.width / Math.max(1, this.canvas.height);
-          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true };
+          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true, kind: bng.kind || 0, seed: Math.random() * 100 };
         }
       }
-      if (this.bang) { this.bang.t += dt; if (this.bang.t > 2.2) this.bang = null; }
+      if (this.bang) { if (!this.bang.freeze) this.bang.t += dt; if (this.bang.t > 6) this.bang = null; }
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
       if (this.cur === null) this.cur = mode;
       if (mode !== this.cur) {
@@ -423,6 +425,9 @@ window.SV = window.SV || {};
         gl.uniform3fv(pr.u.uLC1, this.pal[1]);
         gl.uniform3fv(pr.u.uLC2, this.pal[2]);
       }
+      const BG = this.bang;
+      gl.uniform4f(pr.u.uBangP, BG ? BG.px : 0, BG ? BG.py : 0, BG ? BG.t : 0, BG ? Math.min(1, (6 - BG.t) / 2) : 0);
+      if (BG) { gl.uniform1f(pr.u.uBangSeed, BG.seed); gl.uniform1f(pr.u.uBangK2, BG.kind); gl.uniform3fv(pr.u.uBangC, this.pal[2]); }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
 
@@ -550,7 +555,7 @@ window.SV = window.SV || {};
       const GH = SV.theme.organism && SV.theme.organism.life ? SV.theme.organism.life.grid : 160;
       const GW = Math.max(32, Math.round(GH * asp));
       if (!this.lg || this.lg.w !== GW || this.lg.h !== GH) {
-        if (this.lg) for (const t of [...this.lg.st, this.lg.view]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+        if (this.lg) for (const t of [...this.lg.A, ...this.lg.B, this.lg.view]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
         const make = filter => {
           const tex = gl.createTexture();
           gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -564,52 +569,60 @@ window.SV = window.SV || {};
           gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
           return { tex, fb };
         };
-        this.lg = { w: GW, h: GH, st: [make(gl.NEAREST), make(gl.NEAREST)], view: make(gl.LINEAR), i: 0, init: true };
-        // Erstbesiedelung ueber die ganze Flaeche
-        for (let n = 0; n < 14; n++) this.lifeQ.push([Math.random(), Math.random(), 0.03 + Math.random() * 0.05, 1]);
+        this.lg = { w: GW, h: GH, A: [make(gl.NEAREST), make(gl.NEAREST)], B: [make(gl.NEAREST), make(gl.NEAREST)], view: make(gl.LINEAR), i: 0, init: true };
+        // Erstbesiedelung: wenige Keime beider Arten
+        for (let n = 0; n < 8; n++) this.lifeQ.push([Math.random(), Math.random(), 0.03 + Math.random() * 0.04, n % 2 ? 2 : 1]);
       }
       const lg = this.lg;
-      // neue Keime vom Organismus uebernehmen
-      if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; this.lifeQ.push([sd.x, sd.y, sd.r, 1]); }
+      if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; this.lifeQ.push([sd.x, sd.y, sd.r, sd.sp || 1]); }
       if (this.lifeQ.length > 24) this.lifeQ.splice(0, this.lifeQ.length - 24);
-      // Wachstumsart gleitet (Formen verwandeln sich, statt zu springen)
-      const tf = L ? L.f : 0.037, tk = L ? L.k : 0.06;
-      if (!this.lifeFK) this.lifeFK = [tf, tk];
-      const kk = 1 - Math.exp(-dt / 12);
-      this.lifeFK[0] += (tf - this.lifeFK[0]) * kk;
-      this.lifeFK[1] += (tk - this.lifeFK[1]) * kk;
-      // Schritte: Grundtempo je Phase, Musik treibt das Wachstum, ausgeblendet ruht es
-      const steps = Math.max(1, Math.min(24, Math.round((L ? L.rate : 4) * dt * 60 * (0.6 + 0.8 * (this.sm ? this.sm.level : 0.3)))));
+      // Wachstumsarten und Wechselwirkung gleiten (Formen verwandeln sich, statt zu springen)
+      const T = L ? [L.fa, L.ka, L.fb, L.kb, L.inter[0], L.inter[1], L.inter[2], L.flow, L.desert] : [0.037, 0.06, 0.03, 0.062, 0, 0, 0, 0.3, 0.004];
+      if (!this.lifeFK || this.lifeFK.length !== T.length) this.lifeFK = T.slice();
+      const kk = 1 - Math.exp(-dt / (L && L.glide ? L.glide : 8));
+      for (let i = 0; i < T.length; i++) this.lifeFK[i] += (T[i] - this.lifeFK[i]) * kk;
+      const v = this.lifeFK;
+      const steps = Math.max(1, Math.min(20, Math.round((L ? L.rate : 4) * dt * 60 * (0.6 + 0.8 * (this.sm ? this.sm.level : 0.3)))));
       const pr = this.lifeSim;
       gl.useProgram(pr.p);
       this._quad(pr);
       gl.viewport(0, 0, GW, GH);
       gl.disable(gl.BLEND);
       gl.uniform2f(pr.u.uGrid, GW, GH);
-      gl.uniform1f(pr.u.uF, this.lifeFK[0]);
-      gl.uniform1f(pr.u.uK, this.lifeFK[1]);
-      gl.uniform1i(pr.u.uState, 0);
+      gl.uniform4f(pr.u.uFK, v[0], v[1], v[2], v[3]);
+      gl.uniform3f(pr.u.uInter, v[4], v[5], v[6]);
+      gl.uniform2f(pr.u.uFlowD, v[7], v[8]);
+      gl.uniform1i(pr.u.uA, 0);
+      gl.uniform1i(pr.u.uB, 1);
       const B = this.bang;
-      if (B && B.t < 2.0) gl.uniform4f(pr.u.uBang, B.x, B.y, Math.pow(B.t / 2.0, 0.7) * 1.35, 1);
+      if (B && B.t < 2.2) gl.uniform4f(pr.u.uBang, B.x, B.y, B.t / 2.2, 1);
       else gl.uniform4f(pr.u.uBang, 0, 0, 0, 0);
+      gl.uniform1f(pr.u.uBangK, B ? B.kind : 0);
       const seedBuf = new Float32Array(16);
       for (let n = 0; n < steps; n++) {
         seedBuf.fill(0);
         if (n === 0) for (let j = 0; j < 4 && this.lifeQ.length; j++) seedBuf.set(this.lifeQ.shift(), j * 4);
         gl.uniform4fv(pr.u.uSeed, seedBuf);
         gl.uniform1f(pr.u.uInit, lg.init ? 1 : 0);
+        this.lifeT += 1;
+        gl.uniform1f(pr.u.uT, this.lifeT * 0.05);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.A[lg.i].tex);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lg.B[lg.i].tex);
+        for (const pass of [0, 1]) {
+          gl.uniform1f(pr.u.uPass, pass);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, (pass ? lg.B : lg.A)[1 - lg.i].fb);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
         lg.init = false;
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.st[lg.i].tex);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, lg.st[1 - lg.i].fb);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
         lg.i = 1 - lg.i;
       }
-      // dekodieren in eine weich filterbare Textur
       const pv = this.lifeView;
       gl.useProgram(pv.p);
       this._quad(pv);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.st[lg.i].tex);
-      gl.uniform1i(pv.u.uState, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lg.A[lg.i].tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lg.B[lg.i].tex);
+      gl.uniform1i(pv.u.uA, 0);
+      gl.uniform1i(pv.u.uB, 1);
       gl.uniform2f(pv.u.uGrid, GW, GH);
       gl.bindFramebuffer(gl.FRAMEBUFFER, lg.view.fb);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -737,11 +750,11 @@ window.SV = window.SV || {};
         // Urknall: Ring aus Partikeln fliegt strahlenfoermig nach aussen
         if (this.bang && this.bang.ring) {
           this.bang.ring = false;
-          const n = 8, a0 = Math.random() * 6.283;
+          const n = this.bang.kind === 4 ? 3 : 8, a0 = Math.random() * 6.283;
           for (let i = 0; i < n; i++) {
-            const a = a0 + i * 6.283 / n;
+            const a = a0 + i * 6.283 / n + (Math.random() - 0.5) * 0.4;
             const q = spawn(this.bang.px + Math.cos(a) * 0.05, this.bang.py + Math.sin(a) * 0.05, 1);
-            if (q) { q.vx = Math.cos(a) * 0.3; q.vy = Math.sin(a) * 0.3; }
+            if (q) { const v0 = 0.2 + Math.random() * 0.25, tw = this.bang.kind === 1 ? 0.15 : 0; q.vx = Math.cos(a) * v0 - Math.sin(a) * tw; q.vy = Math.sin(a) * v0 + Math.cos(a) * tw; }
           }
         }
       }

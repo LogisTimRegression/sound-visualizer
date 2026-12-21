@@ -16,6 +16,8 @@ SV.MODES = [
   { id: 'lava',   name: 'Lavalampe',     key: 'i', kind: 'org', energetic: false, hint: 'Langsam steigende, verschmelzende Blasen' },
   { id: 'metamorph', name: 'Metamorphose', key: 'q', kind: 'org', energetic: false, hint: 'Farbschleier, wandelnde Lemniskate' },
   { id: 'space',  name: 'Raumflug',      key: 'w', kind: 'org', energetic: true,  hint: 'Flug durch einen Sternentunnel' },
+  { id: 'hyper',  name: 'Hyperraum',     key: 'y', kind: 'org', energetic: true,  hint: 'Endless Runner: Lichtbahn und Gitter rasen vorbei, Sterne ziehen zu Streifen' },
+  { id: 'galaxy', name: 'Galaxienflug',  key: 'ö', kind: 'org', energetic: false, hint: 'Galaxien kommen auf einen zu, man fliegt durch sie hindurch' },
   { id: 'biocyber', name: 'Bio-Cyber',   key: 'e', kind: 'org', energetic: true,  hint: 'Adern werden Leiterbahnen' },
   { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
   { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
@@ -219,61 +221,101 @@ void main(){
 `;
 
 
-/* Lebensebene: Reaktions-Diffusion (Gray-Scott) auf eigenem Gitter. Zustand in 8-Bit-Kanaelen gepackt
-   (rg = u, ba = v, je 16 Bit), damit es ohne Fliesskomma-Texturen ueberall laeuft (auch iPad). */
+/* Lebensebene: zwei Arten in einer Reaktions-Diffusion (Gray-Scott mit gemeinsamem Naehrstoff u).
+   Zustand in zwei RGBA8-Texturen gepackt (je Wert 16 Bit), ohne Fliesskomma-Texturen (laeuft auch auf dem iPad):
+   A: rg = u (Naehrstoff), ba = a (Art A)   B: rg = b (Art B), ba = w (Leuchten, wo sich beide beruehren).
+   Ein Schritt = zwei Durchgaenge (uPass 0 schreibt A, 1 schreibt B), beide lesen den alten Zustand. */
 SV.LIFE_SIM = `
-uniform sampler2D uState;
+uniform sampler2D uA, uB;
 uniform vec2 uGrid;
-uniform float uF, uK, uInit;
-uniform vec4 uSeed[4];   // x, y (uv), Radius (Bildhoehen), Staerke
-uniform vec4 uBang;      // Urknall: x, y (uv), Radius der Schockwelle (Bildhoehen), aktiv
+uniform float uPass, uInit, uT;
+uniform vec4 uFK;        // feed A, kill A, feed B, kill B
+uniform vec3 uInter;     // Wechselwirkung: Staerke, Wirkung auf A, Wirkung auf B (negativ = Gewinn)
+uniform vec2 uFlowD;     // Stroemung (Gitterpunkte pro Schritt), Wuestenzonen (Zuschlag auf kill)
+uniform vec4 uSeed[4];   // x, y (uv), Radius (Bildhoehen), Art (1 = A, 2 = B)
+uniform vec4 uBang;      // Urknall: x, y (uv), Fortschritt 0..1, aktiv
+uniform float uBangK;    // Art des Urknalls
 float sq(float x){ return x * x; }
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 float dec(vec2 c){ return c.x + c.y / 255.0; }
 vec2 enc(float x){ x = clamp(x, 0.0, 0.9999); float h = floor(x * 255.0) / 255.0; return vec2(h, (x - h) * 255.0); }
-vec2 S(vec2 uv){ vec4 t = texture2D(uState, fract(uv)); return vec2(dec(t.rg), dec(t.ba)); }
+// u, a, b, w an einer Stelle (Torus)
+vec4 S(vec2 uv){
+  uv = fract(uv);
+  vec4 A = texture2D(uA, uv), B = texture2D(uB, uv);
+  return vec4(dec(A.rg), dec(A.ba), dec(B.rg), dec(B.ba));
+}
 void main(){
   vec2 px = 1.0 / uGrid;
   vec2 uv = gl_FragCoord.xy * px;
-  vec2 c = uInit > 0.5 ? vec2(1.0, 0.0) : S(uv);
-  if (uInit < 0.5) {
-    vec2 lap = -c
-      + 0.2 * (S(uv + vec2(px.x, 0.0)) + S(uv - vec2(px.x, 0.0)) + S(uv + vec2(0.0, px.y)) + S(uv - vec2(0.0, px.y)))
-      + 0.05 * (S(uv + px) + S(uv - px) + S(uv + vec2(px.x, -px.y)) + S(uv + vec2(-px.x, px.y)));
-    float uvv = c.x * c.y * c.y;
-    c.x += lap.x - uvv + uF * (1.0 - c.x);
-    c.y += 0.5 * lap.y + uvv - (uF + uK) * c.y;
-  }
-  // Keime: Lebewesen entstehen
   float asp = uGrid.x / uGrid.y;
+  vec4 c;
+  if (uInit > 0.5) c = vec4(1.0, 0.0, 0.0, 0.0);
+  else {
+    // Stroemung: das Muster driftet und wirbelt langsam (nie Stillstand)
+    float fa = vnoise(uv * vec2(asp, 1.0) * 2.2 + vec2(uT * 0.013, -uT * 0.009)) * 12.566;
+    vec2 q = uv - vec2(cos(fa), sin(fa)) * px * uFlowD.x;
+    c = S(q);
+    vec4 lap = -c
+      + 0.2 * (S(q + vec2(px.x, 0.0)) + S(q - vec2(px.x, 0.0)) + S(q + vec2(0.0, px.y)) + S(q - vec2(0.0, px.y)))
+      + 0.05 * (S(q + px) + S(q - px) + S(q + vec2(px.x, -px.y)) + S(q + vec2(-px.x, px.y)));
+    // Wuestenzonen wandern durchs Bild: dort stirbt Leben ab, anderswo waechst es nach (Ebbe und Flut)
+    float desert = smoothstep(0.55, 0.8, vnoise(uv * vec2(asp, 1.0) * 1.3 + vec2(-uT * 0.006, uT * 0.004) + 7.0)) * uFlowD.y;
+    float u = c.x, a = c.y, b = c.z;
+    float ra = u * a * a, rb = u * b * b;
+    float share = b / (a + b + 1e-3);
+    float F = mix(uFK.x, uFK.z, share);
+    float ab = a * b * uInter.x;
+    c.x = u + lap.x - ra - rb + F * (1.0 - u);
+    c.y = a + 0.5 * lap.y + ra - (uFK.x + uFK.y + desert) * a - ab * uInter.y;
+    c.z = b + 0.5 * lap.z + rb - (uFK.z + uFK.w + desert) * b - ab * uInter.z;
+    c.w = c.w * 0.965 + a * b * 6.0;
+  }
   for (int i = 0; i < 4; i++) {
     vec4 sd = uSeed[i];
     if (sd.w <= 0.0) continue;
-    vec2 d = uv - sd.xy;
-    d -= floor(d + 0.5);           // Torus: ueber den Rand hinweg
-    d.x *= asp;
-    float m = smoothstep(sd.z, sd.z * 0.4, length(d)) * sd.w;
-    c = mix(c, vec2(0.45, 0.6), m);
+    vec2 d = uv - sd.xy; d -= floor(d + 0.5); d.x *= asp;
+    float m = smoothstep(sd.z, sd.z * 0.4, length(d));
+    c.x = mix(c.x, 0.45, m);
+    if (sd.w < 1.5) c.y = mix(c.y, 0.6, m); else c.z = mix(c.z, 0.6, m);
   }
-  // Urknall: eine Schockwelle fegt die Lebewesen nach aussen weg und schiebt Materie als Schale vor sich her
+  // Urknall: Front fegt die Lebewesen weg. Form je nach Art: Ring, Blume, drei Herde, Wischer, Zerfall
   if (uBang.w > 0.0) {
-    vec2 d = uv - uBang.xy;
-    d -= floor(d + 0.5);
-    d.x *= asp;
-    float r = length(d), R = uBang.z;
-    float band = smoothstep(R - 0.3, R - 0.18, r) * smoothstep(R + 0.005, R - 0.04, r);
-    c = mix(c, vec2(1.0, 0.0), band * uBang.w);
-    c = mix(c, vec2(0.4, 0.65), exp(-sq((r - R) * 45.0)) * 0.7 * uBang.w);
+    vec2 d = uv - uBang.xy; d -= floor(d + 0.5); d.x *= asp;
+    float r = length(d), ang = atan(d.y, d.x);
+    float R = pow(uBang.z, 0.7) * 1.4;
+    float n = vnoise(vec2(ang * 3.0, r * 6.0) + uBangK * 13.0);
+    float dist = r + (n - 0.5) * 0.12;                                   // Ring mit ausgefranster Front
+    if (uBangK > 0.5 && uBangK < 1.5) dist = r - 0.07 * sin(ang * 5.0 + r * 9.0);   // Blume
+    else if (uBangK > 1.5 && uBangK < 2.5) {                             // drei Herde
+      vec2 o1 = vec2(0.35, 0.1), o2 = vec2(-0.3, 0.2), o3 = vec2(0.05, -0.32);
+      dist = min(length(d - o1), min(length(d - o2), length(d - o3))) * 1.7 + (n - 0.5) * 0.08;
+    } else if (uBangK > 2.5 && uBangK < 3.5) {                           // Wischer quer ueber das Bild
+      dist = (d.x * 0.8 + d.y * 0.6) + 0.9 + (n - 0.5) * 0.15;
+    } else if (uBangK > 3.5) {                                           // organischer Zerfall
+      dist = vnoise(uv * vec2(asp, 1.0) * 5.0 + 3.0) * 1.2;
+    }
+    float band = smoothstep(R - 0.3, R - 0.15, dist) * smoothstep(R + 0.01, R - 0.04, dist);
+    c.y = mix(c.y, 0.0, band * uBang.w);
+    c.z = mix(c.z, 0.0, band * uBang.w);
+    c.x = mix(c.x, 1.0, band * uBang.w);
+    c.w = max(c.w, exp(-sq((dist - R) * 30.0)) * 0.8 * uBang.w);       // gluehende Front
   }
-  gl_FragColor = vec4(enc(c.x), enc(c.y));
+  gl_FragColor = uPass < 0.5 ? vec4(enc(c.x), enc(c.y)) : vec4(enc(c.z), enc(clamp(c.w, 0.0, 1.0)));
 }
 `;
 SV.LIFE_VIEW = `
-uniform sampler2D uState;
+uniform sampler2D uA, uB;
 uniform vec2 uGrid;
 void main(){
-  vec4 t = texture2D(uState, gl_FragCoord.xy / uGrid);
-  float v = t.b + t.a / 255.0;
-  gl_FragColor = vec4(clamp(v * 2.6, 0.0, 1.0), 0.0, 0.0, 1.0);
+  vec2 uv = gl_FragCoord.xy / uGrid;
+  vec4 A = texture2D(uA, uv), B = texture2D(uB, uv);
+  float a = A.b + A.a / 255.0, b = B.r + B.g / 255.0, w = B.b + B.a / 255.0;
+  gl_FragColor = vec4(clamp(a * 2.6, 0.0, 1.0), clamp(b * 2.6, 0.0, 1.0), clamp(w, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -290,7 +332,14 @@ uniform sampler2D uLife;  // Lebensebene (dekodiert): r = Lebewesen-Dichte
 uniform vec2 uLPx;        // ein Gitterpunkt der Lebensebene in uv
 uniform float uLifeAmt, uLifePulse, uLifeRefr;
 uniform vec3 uLC1, uLC2;
+uniform vec4 uBangP;      // Urknall: x, y (Bildkoordinaten), Sekunden seit dem Knall, aktiv
+uniform float uBangSeed, uBangK2;
+uniform vec3 uBangC;
 float h1(float n){ return fract(sin(n) * 43758.5453); }
+float hv(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float a = h1(dot(i, vec2(1.0, 57.0))), b = h1(dot(i + vec2(1.0, 0.0), vec2(1.0, 57.0)));
+  float c = h1(dot(i + vec2(0.0, 1.0), vec2(1.0, 57.0))), d = h1(dot(i + vec2(1.0, 1.0), vec2(1.0, 57.0)));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 float sq(float x){ return x * x; }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
 void main(){
@@ -307,23 +356,84 @@ void main(){
   h = max(h * uFb - 1.5 / 255.0, 0.0);
   vec3 sc;
   if (uLifeAmt > 0.001) {
-    // Lebensebene: Lebewesen brechen das Bild der Gattung (es fliesst um sie herum), Koerper leuchten,
-    // Membranen glimmen im Takt, dunkle Flaechen fuellen sich mit Leben
-    float v = texture2D(uLife, uv).r;
-    vec2 g = vec2(texture2D(uLife, uv + vec2(uLPx.x, 0.0)).r - texture2D(uLife, uv - vec2(uLPx.x, 0.0)).r,
-                  texture2D(uLife, uv + vec2(0.0, uLPx.y)).r - texture2D(uLife, uv - vec2(0.0, uLPx.y)).r);
+    // Lebensebene: zwei Arten (r, g) und Leuchten an Beruehrungsstellen (b). Lebewesen brechen das Bild der Gattung,
+    // Koerper leuchten in ihrer Farbe, Membranen atmen im Takt, dunkle Flaechen fuellen sich
+    vec3 L = texture2D(uLife, uv).rgb;
+    vec3 Lx1 = texture2D(uLife, uv + vec2(uLPx.x, 0.0)).rgb, Lx0 = texture2D(uLife, uv - vec2(uLPx.x, 0.0)).rgb;
+    vec3 Ly1 = texture2D(uLife, uv + vec2(0.0, uLPx.y)).rgb, Ly0 = texture2D(uLife, uv - vec2(0.0, uLPx.y)).rgb;
+    float v = max(L.r, L.g);
+    vec2 g = vec2(max(Lx1.r, Lx1.g) - max(Lx0.r, Lx0.g), max(Ly1.r, Ly1.g) - max(Ly0.r, Ly0.g));
     sc = texture2D(uScene, uv + g * uLifeRefr * uLifeAmt).rgb;
     float body = smoothstep(0.22, 0.6, v);
     float edge = clamp(length(g) * 3.0, 0.0, 1.0);
-    vec3 skin = mix(uLC1, uLC2, smoothstep(0.45, 0.95, v));
+    float kB = L.g / (L.r + L.g + 1e-3);
+    vec3 skin = mix(uLC1, uLC2, kB);
+    vec3 rimC = mix(mix(uLC2, vec3(1.0), 0.35), mix(uLC1, vec3(1.0), 0.45), kB);
     float beat = 0.7 + 0.6 * uLifePulse;
     float a = clamp(uLifeAmt * 1.4, 0.0, 1.0);
-    // im Koerper: Bild der Gattung heller und in die Hautfarbe gezogen, dunkle Stellen fuellen sich
     sc = mix(sc, sc * 1.5 + skin * 0.3, body * a);
     sc = max(sc, skin * body * 0.85 * a * beat);
-    // Membran: leuchtender Rand, atmet mit dem Beat
-    sc += mix(uLC2, vec3(1.0), 0.35) * edge * 0.9 * a * beat;
+    sc += rimC * edge * 0.9 * a * beat;
+    sc += mix(vec3(1.0, 0.95, 0.85), uLC2, 0.3) * L.b * 0.9 * a;          // Fusion / Gluehen
   } else sc = texture2D(uScene, uv).rgb;
+  // Urknall in voller Aufloesung: Feuerball mit ausgefranster Front, Hitzeflimmern, hunderte Funken mit
+  // unterschiedlichem Tempo, Truemmerbrocken, Rauch, der sich langsam verteilt. Laeuft in die Spuren (Nachleuchten).
+  if (uBangP.w > 0.0) {
+    vec2 pp = (uv - 0.5) * vec2(asp, 1.0) - uBangP.xy;
+    float t = uBangP.z;                       // Sekunden seit dem Knall
+    float r = length(pp), ang = atan(pp.y, pp.x);
+    float K = uBangK2;
+    float R = 1.1 * (1.0 - exp(-t * 1.8));    // Front bremst ab
+    vec2 ca2 = vec2(cos(ang), sin(ang));
+    float fr = (hv(ca2 * 3.0 + uBangSeed) - 0.5) * 0.12 + (hv(ca2 * 11.0 + uBangSeed) - 0.5) * 0.04;
+    float n1 = hv(pp * 18.0 + uBangSeed);
+    float rise = smoothstep(0.0, 0.12, t);
+    float front = exp(-sq((r - R - fr) * 22.0)) * exp(-t * 1.1) * rise;
+    // Hitzeflimmern hinter der Front
+    vec2 dir = pp / max(r, 1e-3);
+    float heat = smoothstep(R, R * 0.6, r) * exp(-t * 1.2);
+    sc = mix(sc, texture2D(uScene, uv - dir * 0.02 * heat * sin(r * 60.0 - t * 20.0)).rgb, heat);
+    // Kern: kurz hell, gedeckelt (kein Blitz), schnell abklingend
+    float core = exp(-r * r * 14.0) * exp(-t * 2.2) * rise;
+    // Funken: viele Strahlen mit eigenem Tempo und eigener Laenge
+    float sp = 0.0;
+    for (int L2 = 0; L2 < 2; L2++) {
+      float N = L2 == 0 ? 160.0 : 90.0;
+      float cell = floor((ang + 3.1416) / 6.2832 * N);
+      float hs = h1(cell * 1.37 + uBangSeed + float(L2) * 11.0);
+      float ca = (cell + 0.5) / N * 6.2832 - 3.1416;
+      float da = abs(ang - ca) * r;
+      float v0 = 0.4 + 1.4 * hs;
+      float pos = v0 * (1.0 - exp(-t * 1.5)) * (K > 2.5 && K < 3.5 ? 1.3 : 1.0);
+      float len = 0.03 + 0.12 * hs * exp(-t);
+      float along = smoothstep(pos - len, pos, r) * smoothstep(pos + 0.006, pos, r);
+      sp += along * smoothstep(0.0035, 0.0, da) * step(0.35, h1(cell + 3.3 + uBangSeed)) * exp(-t * (0.8 + hs));
+    }
+    // Truemmer: groessere, ungleichmaessige Brocken
+    float deb = 0.0;
+    {
+      float N = 28.0;
+      float cell = floor((ang + 3.1416) / 6.2832 * N);
+      float hs = h1(cell * 3.1 + uBangSeed * 0.7);
+      float ca = (cell + 0.5 + (hs - 0.5) * 0.6) / N * 6.2832 - 3.1416;
+      float pos = (0.25 + 0.7 * hs) * (1.0 - exp(-t * 1.2));
+      vec2 cp = vec2(cos(ca), sin(ca)) * pos;
+      float sz = 0.008 + 0.014 * h1(cell + 9.0 + uBangSeed);
+      deb = smoothstep(sz, sz * 0.3, length(pp - cp)) * step(0.45, hs) * exp(-t * 0.7);
+    }
+    // Rauch: verwirbelt, dunkelt etwas ab und farbt ein
+    float sm = 0.0;
+    {
+      vec2 sp2 = pp * 3.0 / (0.4 + R) + uBangSeed;
+      float f2 = 0.0, amp = 0.5;
+      for (int o = 0; o < 4; o++) { f2 += amp * hv(sp2 * 2.0 + vec2(t * 0.3, -t * 0.2)); sp2 = sp2 * 2.03 + 1.7; amp *= 0.5; }
+      sm = smoothstep(R * 1.05, R * 0.3, r) * smoothstep(0.2, 0.9, f2) * (1.0 - exp(-t * 2.0)) * exp(-t * 0.45);
+    }
+    vec3 fire = mix(uBangC, vec3(1.0, 0.9, 0.7), 0.5);
+    sc = sc * (1.0 - sm * 0.35) + uBangC * sm * 0.18;
+    sc += fire * (front * (0.8 + 0.9 * n1) + core) * uBangP.w;
+    sc += mix(vec3(1.0, 0.85, 0.6), uBangC, 0.3) * (sp * 2.0 + deb * 1.2) * uBangP.w * rise;
+  }
   vec3 col = max(sc, h);
   // Partikel-Ereignisse: viele feine Koerner unterschiedlicher Groesse, in verschiedenen Formen verteilt,
   // tauchen unterschiedlich auf und verfluechtigen sich unterschiedlich (laufen mit in die Spuren)
@@ -834,6 +944,84 @@ vec3 scene(vec2 uv, vec2 p){
   }
   float line = exp(-d * d * 3000.0) * 0.9 + 0.18 * exp(-d * 14.0);
   col += mix(uC2, vec3(1.0), 0.25) * line * (0.5 + 0.5 * uLevel + 0.3 * uPulse);
+  return col;
+}`,
+
+  hyper: `
+vec3 scene(vec2 uv, vec2 p){
+  float speed = 1.6 + 2.5 * uLevel + 1.2 * uPulse;
+  float hz = 0.0;                                   // Fluchtpunkt
+  float ay = abs(p.y - hz);
+  // Boden und Decke als Tunnel: Perspektive, Gitter rast auf einen zu
+  float z = 0.32 / max(ay, 0.004);
+  float x = p.x * z;
+  float zz = z + uTime * speed * 1.2;
+  float fade = smoothstep(14.0, 2.0, z);
+  float gx = exp(-sq(fract(x * 0.5 + 0.5) - 0.5) * 900.0 / max(1.0, z * 0.25));
+  float gz = exp(-sq(fract(zz * 0.25) - 0.5) * 700.0 / max(1.0, z * 0.25));
+  vec3 grid = mix(uC1, uC2, 0.5 + 0.5 * sin(zz * 0.2)) * (gx * 0.8 + gz * (0.6 + 0.9 * uPulse)) * fade;
+  // Lichtbahn in der Mitte des Bodens (Endless Runner): Leitplanken und Lauflicht
+  float lane = smoothstep(1.3, 1.1, abs(x)) * step(p.y, hz);
+  float rails = exp(-sq((abs(x) - 1.2) * 6.0)) * step(p.y, hz);
+  float dash = step(0.5, fract(zz * 0.5)) * exp(-x * x * 40.0) * step(p.y, hz);
+  vec3 col = grid + (uC2 * rails * 1.2 + vec3(1.0) * dash * 0.6) * fade + uC0 * lane * 0.25 * fade;
+  // Sternstreifen, die vom Fluchtpunkt aus auseinanderziehen
+  vec2 d = p - vec2(0.0, hz);
+  float r = length(d), a = atan(d.y, d.x);
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float n = 90.0 + fi * 60.0;
+    float cell = floor((a + 3.1416) / 6.2832 * n);
+    float h = hash(vec2(cell, fi * 3.0));
+    float ca = (cell + 0.5) / n * 6.2832 - 3.1416;
+    float da = abs(a - ca) * r;
+    float ph = fract(h * 7.0 + uTime * (0.3 + 0.2 * fi) * speed * 0.35);
+    float sr = ph * ph * 1.5;
+    float len = 0.03 + 0.4 * ph * ph * (0.5 + 0.3 * speed);
+    float st = smoothstep(sr - len, sr, r) * smoothstep(sr + 0.01, sr, r) * smoothstep(0.004, 0.0, da) * step(0.5, h);
+    col += mix(vec3(1.0), uC2, 0.4) * st * (0.5 + ph) * smoothstep(0.02, 0.12, ay + 0.05);
+  }
+  // Leuchten am Horizont
+  col += uC2 * exp(-ay * 14.0) * (0.35 + 0.5 * uBass) + uC1 * exp(-r * 6.0) * 0.3;
+  return col;
+}`,
+
+  galaxy: `
+vec3 galaxy(vec2 q, float seed){
+  q = rot(seed * 6.2832) * q;
+  q.y /= 0.42 + 0.3 * fract(seed * 7.3);          // geneigte Scheibe
+  float r = length(q) + 1e-3, a = atan(q.y, q.x);
+  float arms = pow(0.5 + 0.5 * cos(2.0 * (a - 2.4 * log(r)) - uTime * 0.08), 3.0);
+  float dust = fbm(q * 3.5 + seed * 20.0);
+  float disc = exp(-r * 1.7);
+  vec3 c = mix(uC1, uC2, smoothstep(0.1, 1.0, arms * dust * 1.6)) * arms * disc * (0.4 + 1.2 * dust) * 1.6;
+  // Sterne in den Armen
+  vec2 g = q * 28.0;
+  float st = step(0.985, hash(floor(g) + seed)) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * (0.4 + arms);
+  c += vec3(1.0) * st * disc * 1.5;
+  c += mix(vec3(1.0, 0.92, 0.8), uC2, 0.3) * exp(-r * r * 40.0) * (1.2 + uBass);   // heller Kern
+  return c;
+}
+vec3 scene(vec2 uv, vec2 p){
+  vec3 col = vec3(0.0);
+  // zwei Galaxien, versetzt: eine kommt aus der Ferne naeher, waechst, man fliegt durch, die naechste taucht auf
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float t = uTime * 0.018 + fi * 0.5;
+    float ph = fract(t), id = floor(t) * 2.0 + fi;
+    float sc = 0.06 * exp(ph * 4.6);               // 0,06 .. 6
+    float fade = smoothstep(0.0, 0.18, ph) * smoothstep(1.0, 0.78, ph);
+    vec2 dir = vec2(cos(id * 2.4), sin(id * 1.7)) * 0.35;
+    vec2 c = dir * (1.0 - ph);                       // driftet beim Naeherkommen in die Mitte
+    col += galaxy((p - c) / sc, fract(id * 0.618)) * fade;
+  }
+  // Sternfeld im Hintergrund, zieht langsam radial vorbei (Tiefe)
+  float r = length(p), a = atan(p.y, p.x);
+  float z = fract(0.15 / max(r, 0.02) * 0.0 + uTime * 0.03);
+  vec2 g = vec2(a * 30.0, log(r + 0.01) * 18.0 - uTime * 0.6);
+  float h = hash(floor(g));
+  col += vec3(0.8, 0.85, 1.0) * step(0.97, h) * smoothstep(0.4, 0.0, length(fract(g) - 0.5)) * smoothstep(0.05, 0.4, r) * 0.7;
+  col += uC0 * 0.25;
   return col;
 }`,
 
