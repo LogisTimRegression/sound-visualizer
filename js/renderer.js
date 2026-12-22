@@ -40,7 +40,7 @@ window.SV = window.SV || {};
     hsl[1] = Math.max(0, Math.min(1, hsl[1] * sat));
     return hslToRgb(hsl);
   };
-  const TRANS = { blend: 0, dissolve: 1, radial: 2, zoom: 3, grow: 4 };
+  const TRANS = { blend: 0, dissolve: 1, radial: 2, zoom: 3, grow: 4, puddle: 5 };
   // Zufallsfaktor fuer Dauern: chaos 0 = immer 1, chaos 1 = etwa x0,3 bis x3
   const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return (u - 2) / 0.58; };
   const jitter = chaos => Math.exp(gauss() * chaos * 0.6);
@@ -326,7 +326,7 @@ window.SV = window.SV || {};
         this.bangSeen = bng.id;
         if (fresh) {
           const asp0 = this.canvas.width / Math.max(1, this.canvas.height);
-          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: true, kind: bng.kind || 0, seed: Math.random() * 100, look: this._bangLook() };
+          this.bang = { x: bng.x, y: bng.y, t: 0, px: (bng.x - 0.5) * asp0, py: bng.y - 0.5, ring: (bng.kind || 0) < 4.5, kind: bng.kind || 0, seed: Math.random() * 100, look: this._bangLook() };
         }
       }
       if (this.bang) { if (!this.bang.freeze) this.bang.t += dt; if (this.bang.t > this.bang.look.end) this.bang = null; }
@@ -358,18 +358,19 @@ window.SV = window.SV || {};
         this.cur = mode;
         this.fade = 0;
         const types = sp.transitions || R.transitions;
-        this.transType = this.gr ? 0 : TRANS[types[Math.floor(Math.random() * types.length)]] || 0;   // im Organismus traegt die Pfuetze den Wechsel
+        this.transType = this.gr && this.gr.t < this.gr.T * 0.5 ? 5 : TRANS[types[Math.floor(Math.random() * types.length)]] || 0;   // im Organismus traegt die Pfuetze den Wechsel
         this.transSeed = Math.random() * 50;
         // Ursprung des Verwachsens: Zentrum des Urknalls oder eine zufaellige Stelle
         this.burstPos = this.bang ? [this.bang.px, this.bang.py] : this.gr ? [this.gr.x, this.gr.y] : [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.6];
         // Dauer: Regler "Uebergangstempo" und, je nach Zufall, mal kuerzer, mal laenger
         this.durF = jitter(chaos) / Math.max(0.1, s.transSpeed || 1);
-        if (this.gr) this.durF = 0.25;   // Organismus: das alte Bild versickert rasch, die Pfuetze uebernimmt
       }
       if (this.fade < 1) {
         const beatBased = sp.transitionBeats && !idle && (f.bpmConf > 0.3 || f.bpmLocked);
         const rate = beatBased ? (f.bpm / 60) / sp.transitionBeats : 1 / (sp.modeFadeSec || R.modeFadeSec);
         this.fade = Math.min(1, this.fade + dt * rate / this.durF);
+        // Pfuetze: der Wechsel dauert so lange wie die Ausbreitung, das Alte loest sich dabei auf
+        if (this.transType === 5 && this.gr) this.fade = Math.min(1, Math.max(0, this.gr.t / (this.gr.T * 1.15)));
       }
 
       // Feedback: Spuren, Sog, Farbdrift. Kick zieht den Sog kurz an.
@@ -426,8 +427,7 @@ window.SV = window.SV || {};
       gl.uniform1i(pr.u.uHist, 1);
       gl.uniform2f(pr.u.uRes, W, H);
       // neues Kapitel im Organismus: die Spuren des alten Bildes laufen in den ersten Sekunden ab, die Pfuetze beginnt auf dunklem Grund
-      const drain = this.gr && this.gr.t < 2.5 ? 0.9 : 1;
-      gl.uniform1f(pr.u.uFb, Math.pow(fb * drain, dt * 60));
+      gl.uniform1f(pr.u.uFb, Math.pow(fb, dt * 60));
       gl.uniform1f(pr.u.uZoom, zoom);
       gl.uniform1f(pr.u.uRot, rotA);
       gl.uniform1f(pr.u.uHue, hueA);
@@ -616,6 +616,7 @@ window.SV = window.SV || {};
       gl.uniform4f(pr.u.uFK, v[0], v[1], v[2], v[3]);
       gl.uniform3f(pr.u.uInter, v[4], v[5], v[6]);
       gl.uniform2f(pr.u.uFlowD, v[7], v[8]);
+      this.flowV = Math.min(0.12, v[7] / GH * steps / Math.max(1 / 120, dt));   // Driftgeschwindigkeit der Lebewesen (Bildhoehen/s) fuer die Partikel
       gl.uniform1i(pr.u.uA, 0);
       gl.uniform1i(pr.u.uB, 1);
       const B = this.bang;
@@ -731,8 +732,9 @@ window.SV = window.SV || {};
         const c = this.pal[1 + Math.floor(Math.random() * 2)];
         const w = Math.random() < 0.3 ? [1, 1, 1] : c;
         // Form, Art des Verschwindens, Zufallswert, Dichte: jedes Ereignis anders
-        const ty = [Math.floor(Math.random() * 5), Math.floor(Math.random() * 5), Math.random(), 0.25 + Math.random() * 0.6];
-        const q = { x, y, age: 0, ty, life: 2.5 + Math.random() * 5.5 * (1 - 0.4 * this.react), size: (0.08 + Math.pow(Math.random(), 1.5) * 0.6) * (gen ? 0.6 : 1),
+        // Formen ohne Ring (wirkte wie ein Stempel); jede Wolke liegt in eigener Tiefe
+        const ty = [[0, 2, 3, 4][Math.floor(Math.random() * 4)], Math.floor(Math.random() * 5), Math.random(), 0.25 + Math.random() * 0.6];
+        const q = { x, y, z: 0.6 + Math.random() * 0.9, age: 0, ty, life: 2.5 + Math.random() * 5.5 * (1 - 0.4 * this.react), size: (0.08 + Math.pow(Math.random(), 1.5) * 0.6) * (gen ? 0.6 : 1),
           col: [w[0] * 0.8 + 0.2, w[1] * 0.8 + 0.2, w[2] * 0.8 + 0.2], gen, seeded: false, vx: (Math.random() - 0.5) * 0.03, vy: (Math.random() - 0.5) * 0.03 };
         P.push(q);
         return q;
@@ -763,18 +765,18 @@ window.SV = window.SV || {};
       };
       if (amt > 0) {
         // Beat: jeder 4. Schlag setzt einen Punkt auf die Bahn (berechenbar)
-        if (newBeat && f.beatCount % 4 === 0 && Math.random() < amt * (1 - chaos * 0.6)) onPath(0, 0);
+        if (newBeat && f.beatCount % 8 === 0 && Math.random() < amt * 0.6 * (1 - chaos * 0.6)) onPath(0, 0);
         // Ereignisse entlang der Bahn, dichter bei Energie, manchmal ein Schauer entlang der Spur
-        const rate = amt * (0.15 + 0.9 * chaos) * (0.4 + (f.level || 0));
+        const rate = 0.35 * amt * (0.15 + 0.9 * chaos) * (0.4 + (f.level || 0));   // seltener: jedes Ereignis soll zaehlen
         if (Math.random() < rate * dt) {
           onPath(0, 0);
-          if (Math.random() < chaos * 0.25) for (let i = 1; i <= 3; i++) onPath(i * 0.07, 1);
+          if (Math.random() < chaos * 0.12) for (let i = 1; i <= 3; i++) onPath(i * 0.07, 1);
         }
         // Organismus: wo ein Lebewesen keimt, leuchtet es auf
         const L = s.life;
         if (L && L.amt > 0 && L.seeds) for (const sd of L.seeds) if (sd.id > this.partSeedSeen) {
           this.partSeedSeen = sd.id;
-          if (Math.random() < 0.5) spawn((sd.x - 0.5) * asp, sd.y - 0.5, 1);
+          if (Math.random() < 0.12) spawn((sd.x - 0.5) * asp, sd.y - 0.5, 1);
         }
         // Urknall: Ring aus Partikeln fliegt strahlenfoermig nach aussen
         if (this.bang && this.bang.ring) {
@@ -795,8 +797,13 @@ window.SV = window.SV || {};
         const q = P[i];
         q.age += dt / q.life;
         if (q.ax) { q.vx += q.ax * dt; q.vy += q.ay * dt; }
-        q.x += q.vx * dt; q.y += q.vy * dt;
-        if (!q.seeded && q.age > 0.45 && q.gen < 2 && Math.random() < 0.2 + chaos * 0.4) {
+        // Tiefe: Wolken kommen langsam naeher (wachsen, ziehen perspektivisch nach aussen) und treiben in derselben
+        // Stroemung wie die Lebewesen, nahe schneller als ferne
+        const z0 = q.z, z1 = Math.max(0.3, z0 - dt * 0.05 * (0.6 + (f.level || 0)));
+        q.z = z1; q.x *= z0 / z1; q.y *= z0 / z1;
+        const fa = SV.lifeFlow(q.x, q.y, asp, this.lifeT * 0.05), fv = (this.flowV || 0.02) / z1;
+        q.x += (q.vx + Math.cos(fa) * fv) * dt; q.y += (q.vy + Math.sin(fa) * fv) * dt;
+        if (!q.seeded && q.age > 0.45 && q.gen < 2 && Math.random() < 0.1 + chaos * 0.2) {
           q.seeded = true;
           const n = 1 + Math.floor(Math.random() * 2);
           for (let j = 0; j < n; j++) {
@@ -810,8 +817,9 @@ window.SV = window.SV || {};
       const k = amt > 0 ? Math.min(1, 0.4 + amt) : 0;
       for (let i = 0; i < P.length; i++) {
         const q = P[i];
-        this.partBuf.set([q.x, q.y, q.age, q.size], i * 4);
-        this.partCol.set([q.col[0] * k, q.col[1] * k, q.col[2] * k], i * 3);
+        const dz = Math.max(0.35, Math.min(1.3, 1.3 - 0.5 * q.z));   // ferne Wolken dunkler (Tiefennebel)
+        this.partBuf.set([q.x, q.y, q.age, q.size / q.z], i * 4);
+        this.partCol.set([q.col[0] * k * dz, q.col[1] * k * dz, q.col[2] * k * dz], i * 3);
         this.partTy.set(q.ty, i * 4);
       }
     }

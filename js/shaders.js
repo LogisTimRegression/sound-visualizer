@@ -135,6 +135,12 @@ vec3 pal(float t){
 }
 `;
 
+/* Stroemung der Lebensebene als Funktion: Winkel an einer Bildstelle (x, y in Bildhoehen, Mitte 0), gleich wie im Shader */
+SV.lifeFlow = (x, y, asp, T) => {
+  const X = (x + asp * 0.5) * 2.2, Y = (y + 0.5) * 2.2;
+  return 3 * Math.sin(X + 0.7 * Math.sin(1.3 * Y + T * 0.011) + T * 0.013) + 3 * Math.cos(0.9 * Y + 0.6 * Math.cos(1.1 * X - T * 0.009) - T * 0.009);
+};
+
 SV.SHADER_TAIL = `
 void main(){
   vec2 p0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
@@ -199,6 +205,12 @@ void main(){
     float n2 = fbm(p0 * 3.1 + gSeed * 1.7);
     float m = pud * smoothstep(th - 0.05, th + 0.07, n2);
     float outside = fract(uGrowK.w);
+    if (uTrans > 4.5 && uRole < 0.5) {
+      // altes Bild beim Wechsel: bleibt ausserhalb der Pfuetze stehen und loest sich langsam in Loecher auf, nie schlagartig
+      float thp = uProg * 1.25 - 0.1;
+      col *= smoothstep(thp - 0.06, thp + 0.08, n2) * (1.0 - 0.35 * uProg);
+      col += col * 0.5 * exp(-sq((n2 - thp) * 26.0)) * (1.0 - uProg);
+    } else
     col *= mix(1.0, mix(outside, 1.0, m), uGrowA);
     col += (col * 0.8 + 0.06) * uGrowR.w * wl * uGrowA * (1.0 - uGrow.y);    // ruhige Lichtkante, Farbe aus dem Bild selbst
     col += col * 0.6 * exp(-sq((n2 - th) * 28.0)) * step(0.001, uGrow.y) * uGrowA * pud;
@@ -243,6 +255,8 @@ void main(){
       col += uC2 * exp(-sq((r - R) * 16.0)) * (1.0 - q) * 1.2;
     } else if (uTrans < 3.5) {
       m = smoothstep(0.05, 0.85, q);
+    } else if (uTrans > 4.5) {
+      m = pud;                                   // Pfuetze: das Neue kommt mit dem Wasser
     } else {
       // Verwachsen (Organismus): die neue Gattung keimt an zwei Stellen und waechst entlang organischer Adern
       // in die alte hinein, an der Wachstumsfront leuchtet eine Membran, die im Takt atmet
@@ -301,7 +315,9 @@ void main(){
   if (uInit > 0.5) c = vec4(1.0, 0.0, 0.0, 0.0);
   else {
     // Stroemung: das Muster driftet und wirbelt langsam (nie Stillstand)
-    float fa = vnoise(uv * vec2(asp, 1.0) * 2.2 + vec2(uT * 0.013, -uT * 0.009)) * 12.566;
+    // dieselbe Stroemung treibt auch die Partikel (SV.lifeFlow in shaders.js), damit alles im selben Strom schwimmt
+    vec2 P2 = uv * vec2(asp, 1.0) * 2.2;
+    float fa = 3.0 * sin(P2.x + 0.7 * sin(1.3 * P2.y + uT * 0.011) + uT * 0.013) + 3.0 * cos(0.9 * P2.y + 0.6 * cos(1.1 * P2.x - uT * 0.009) - uT * 0.009);
     vec2 q = uv - vec2(cos(fa), sin(fa)) * px * uFlowD.x;
     c = S(q);
     vec4 lap = -c
@@ -340,20 +356,24 @@ void main(){
     float R = 0.03 * uBang.z + 1.15 * pow(uBang.z / uBangV.x, uBangV.y);   // startet langsam, wird immer schneller
     float n = vnoise(vec2(ang * 3.0, r * 6.0) + uBangK * 13.0);
     float dist = r + (n - 0.5) * 0.12;                                   // Ring mit ausgefranster Front
-    if (uBangK > 0.5 && uBangK < 1.5) dist = r - 0.07 * sin(ang * 5.0 + r * 9.0);   // Blume
+    float th0 = fract(uBangK) * 6.2832;
+    if (uBangK > 4.5 && uBangK < 5.5) dist = 1.5 - r + (vnoise(d * 4.0 + 2.0) - 0.5) * 0.35;   // Kollaps: ausgefranste Front zieht sich zusammen
+    else if (uBangK > 5.5 && uBangK < 6.5) dist = abs(dot(d, vec2(cos(th0), sin(th0)))) * 1.6 + (n - 0.5) * 0.1;   // Riss
+    else if (uBangK > 6.5) dist = (dot(d, vec2(cos(th0), sin(th0))) + 1.35) / 2.5 * 1.15 + (n - 0.5) * 0.08;      // Flutwelle
+    else if (uBangK > 0.5 && uBangK < 1.5) dist = r - 0.07 * sin(ang * 5.0 + r * 9.0);   // Blume
     else if (uBangK > 1.5 && uBangK < 2.5) {                             // drei Herde
       vec2 o1 = vec2(0.35, 0.1), o2 = vec2(-0.3, 0.2), o3 = vec2(0.05, -0.32);
       dist = min(length(d - o1), min(length(d - o2), length(d - o3))) * 1.7 + (n - 0.5) * 0.08;
     } else if (uBangK > 2.5 && uBangK < 3.5) {                           // Wischer quer ueber das Bild
       dist = (d.x * 0.8 + d.y * 0.6) + 0.9 + (n - 0.5) * 0.15;
-    } else if (uBangK > 3.5) {                                           // organischer Zerfall
+    } else if (uBangK > 3.5 && uBangK < 4.5) {                           // organischer Zerfall
       dist = vnoise(uv * vec2(asp, 1.0) * 5.0 + 3.0) * 1.2;
     }
     float band = smoothstep(R - 0.3, R - 0.15, dist) * smoothstep(R + 0.01, R - 0.04, dist);
     c.y = mix(c.y, 0.0, band * uBang.w);
     c.z = mix(c.z, 0.0, band * uBang.w);
     c.x = mix(c.x, 1.0, band * uBang.w);
-    c.w = max(c.w, exp(-sq((dist - R) * 30.0)) * 0.8 * uBang.w);       // gluehende Front
+    if (uBangK < 4.5) c.w = max(c.w, exp(-sq((dist - R) * 30.0)) * 0.8 * uBang.w);       // gluehende Front (nur beim Urknall, sonst entsteht ein Ring)
   }
   gl_FragColor = uPass < 0.5 ? vec4(enc(c.x), enc(c.y)) : vec4(enc(c.z), enc(clamp(c.w, 0.0, 1.0)));
 }
@@ -433,7 +453,7 @@ void main(){
   } else sc = texture2D(uScene, uv).rgb;
   // Urknall in voller Aufloesung: Feuerball mit ausgefranster Front, Hitzeflimmern, hunderte Funken mit
   // unterschiedlichem Tempo, Truemmerbrocken, Rauch, der sich langsam verteilt. Laeuft in die Spuren (Nachleuchten).
-  if (uBangP.w > 0.0) {
+  if (uBangP.w > 0.0 && uBangK2 < 4.5) {
     vec2 pp = (uv - 0.5) * vec2(asp, 1.0) - uBangP.xy;
     float t = uBangP.z;                       // Sekunden seit dem Knall
     float r = length(pp), ang = atan(pp.y, pp.x);
@@ -496,6 +516,93 @@ void main(){
     sc += fire * (front * (0.8 + 0.9 * n1) + core) * uBangP.w;
     sc += mix(vec3(1.0, 0.85, 0.6), uBangC, 0.3) * (sp * 2.0 + deb * 1.2) * uBangP.w * rise;
   }
+  // Weitere Ereignisse im selben Stil: langsam an, immer schneller, jedes Mal mit eigenen Werten.
+  // 5 Kollaps (alles wird eingesogen, verdichtet sich, verstroemt weich), 6 Riss, 7 Flutwelle
+  if (uBangP.w > 0.0 && uBangK2 > 4.5) {
+    vec2 pp = (uv - 0.5) * vec2(asp, 1.0) - uBangP.xy;
+    float t = uBangP.z, T = uBangV.x, E = uBangV.y;
+    float K = floor(uBangK2), th0 = fract(uBangK2) * 6.2832;
+    float acc = pow(t / T, E);
+    float r = length(pp), ang = atan(pp.y, pp.x);
+    float rise = smoothstep(0.0, 0.5 + 0.15 * T, t);
+    vec3 fire = mix(uBangC, vec3(1.0, 0.9, 0.7), 0.25 + 0.55 * uBangW.w);
+    float W = uBangP.w;
+    if (K < 5.5) {
+      // Kollaps: das Bild wird spiralfoermig ins Zentrum gesogen, Lichtschlieren stroemen ein, ein Kern verdichtet sich
+      float a1 = pow(min(t, T) / T, E), rel = max(0.0, t - T);
+      float sw = (2.0 + 2.5 * abs(uBangW.x)) * (uBangW.x < 0.0 ? -1.0 : 1.0);
+      float ra = a1 * sw / (r + 0.25), cs = cos(ra), sn = sin(ra);
+      vec2 src = mat2(cs, -sn, sn, cs) * pp * (1.0 + 2.4 * a1);
+      vec3 pulled = texture2D(uScene, (src + uBangP.xy) / vec2(asp, 1.0) + 0.5).rgb;
+      float pullK = a1 * rise * (1.0 - smoothstep(0.0, 1.0, rel));
+      sc = mix(sc, pulled * (1.0 - 0.75 * a1 * smoothstep(0.08, 0.9, r)), pullK * W);
+      float st = 0.0;
+      for (int L2 = 0; L2 < 2; L2++) {
+        float N = L2 == 0 ? 110.0 : 60.0;
+        float aw = ang + a1 * sw * 0.15 * (1.0 + float(L2));
+        aw = mod(aw + 3.1416, 6.2832) - 3.1416;
+        float cell = floor((aw + 3.1416) / 6.2832 * N);
+        float hs = h1(cell * 1.71 + uBangSeed + float(L2) * 7.0);
+        float ca = (cell + 0.5) / N * 6.2832 - 3.1416;
+        float pos = 1.5 * (1.0 - fract(hs * 3.0 + a1 * (0.8 + 1.2 * hs)));
+        float len = 0.03 + 0.22 * a1;
+        float along = smoothstep(pos + len, pos, r) * smoothstep(pos - 0.006, pos, r);
+        st += along * smoothstep(0.004, 0.0, abs(aw - ca) * r) * step(uBangV.z, h1(cell + 5.1 + uBangSeed)) * (1.0 - smoothstep(0.0, 0.5, rel));
+      }
+      float core = exp(-r * r * mix(80.0, 25.0, a1)) * a1 * a1 * (1.0 - smoothstep(0.0, 0.6, rel));
+      float rr2 = pow(rel, 1.5);
+      float flood = exp(-r * r * 2.5 / (0.02 + rr2 * 2.0)) * smoothstep(0.0, 0.2, rel) * exp(-rel * 1.1);   // weiches Verstroemen, kein Ring
+      sc += fire * (core * 2.2 + st * 1.6 * a1 + flood * 1.1) * W;
+    } else if (K < 6.5) {
+      // Riss: eine gezackte Bruchlinie laeuft immer schneller durchs Bild, gluehende Haarrisse, dann klafft sie auf
+      vec2 n = vec2(cos(th0), sin(th0)), tg = vec2(-n.y, n.x);
+      float along = dot(pp, tg), s0 = dot(pp, n);
+      float jag = (hv(vec2(along * 5.0, uBangSeed)) - 0.5) * 0.16 + (hv(vec2(along * 19.0, uBangSeed + 3.0)) - 0.5) * 0.04;
+      float sd = s0 - jag;
+      float len = 0.04 + 2.4 * acc;
+      float run = smoothstep(len, len - 0.2, abs(along));
+      float op = 0.004 + 0.16 * pow(max(0.0, t - 0.45 * T) / T, 1.5) * uBangW.y;
+      float side = sd < 0.0 ? -1.0 : 1.0;
+      sc = mix(sc, texture2D(uScene, uv - n * side * op * run * 0.9 / vec2(asp, 1.0)).rgb, W);
+      float gap = smoothstep(op * run + 0.003, op * run * 0.4, abs(sd)) * run;
+      float hot = hv(vec2(along * 26.0, t * 1.5 + uBangSeed));
+      vec3 magma = mix(fire, vec3(1.0, 0.95, 0.85), smoothstep(op * run, 0.0, abs(sd)) * 0.7);
+      sc = mix(sc, magma * (0.6 + 0.7 * hot), gap * W * rise);
+      float veins = exp(-abs(sd) * 40.0) * smoothstep(0.55, 0.8, hv(vec2(along * 40.0, sd * 30.0) + uBangSeed)) * run;   // Gluehen sickert in Haarrisse
+      float hair = exp(-sq(sd * 220.0)) * run * (1.0 - smoothstep(0.0, 0.05, op * run));
+      // Splitter fliegen aus dem Spalt
+      float N = 46.0, cell = floor(along * N * 0.5);
+      float hs = h1(cell * 2.3 + uBangSeed), sg = hs < 0.5 ? -1.0 : 1.0;
+      vec2 cp = tg * (cell + 0.5) / (N * 0.5) + n * sg * (op + hs * 0.5 * acc);
+      float chip = smoothstep(0.012, 0.003, length(pp - cp)) * step(uBangV.z, h1(cell + 4.4 + uBangSeed)) * run;
+      sc += fire * (veins * 0.6 * acc + hair * 0.7 + chip * 1.0) * W * rise;
+    } else {
+      // Flutwelle: eine Wasserfront rollt immer schneller uebers Bild, Gischtkamm, Tropfen fliegen voraus, dahinter gebrochenes Licht
+      vec2 dir = vec2(cos(th0), sin(th0)), pr = vec2(-dir.y, dir.x);
+      float x = dot(pp, dir), y = dot(pp, pr);
+      float X = -1.35 + 2.9 * acc;
+      float wv = (hv(vec2(y * 4.0, t * 0.5 + uBangSeed)) - 0.5) * 0.14 + sin(y * 9.0 + t * 3.0) * 0.012;
+      float dx = x - X - wv;
+      float behind = smoothstep(0.02, -0.06, dx);
+      vec2 wob = (vec2(hv(pp * 6.0 + t * 0.8), hv(pp * 6.0 + 9.0 - t * 0.7)) - 0.5) * 0.05 * smoothstep(-0.9, 0.0, dx);
+      vec3 wet = texture2D(uScene, uv + wob * 1.6).rgb * 0.75 + uBangC * 0.1;
+      sc = mix(sc, wet, behind * W * rise);
+      // Wasserwand: dunkle Senke vor dem Kamm, Licht faellt durch die Welle
+      float wall = smoothstep(0.0, 0.12 * uBangW.y, dx) * smoothstep(0.28 * uBangW.y, 0.05, dx);
+      sc *= 1.0 - 0.45 * wall * W * rise;
+      vec2 cq = mat2(0.8, -0.6, 0.6, 0.8) * pp * 11.0;
+      float cau = pow(1.0 - abs(hv(pp * 11.0 + vec2(t * 0.4, -t * 0.3)) * 2.0 - 1.0), 6.0)
+                * pow(1.0 - abs(hv(cq + vec2(-t * 0.35, t * 0.25) + 5.0) * 2.0 - 1.0), 3.0) * behind * exp(dx * 2.2);   // Lichtnetz auf dem Grund
+      sc += mix(vec3(0.85, 0.95, 1.0), uBangC, 0.4) * cau * 0.6 * W * rise;
+      float crest = exp(-sq(dx * 18.0 / uBangW.y)) * (0.6 + 1.0 * hv(vec2(y * 14.0, t * 2.0)));
+      float foam = smoothstep(0.55, 0.85, hv(pp * 15.0 + vec2(t * 0.3, 0.0))) * smoothstep(-0.4, 0.0, dx) * behind;
+      float N = 80.0, cell = floor((y + 2.0) * N * 0.5);
+      float hs = h1(cell * 1.9 + uBangSeed), ph = fract(hs * 7.0 + t * (0.6 + hs));
+      vec2 dp = vec2(X + 0.03 + (0.08 + 0.25 * hs) * ph * (0.4 + acc), (cell + 0.5) / (N * 0.5) - 2.0);
+      float drop = smoothstep(0.009, 0.002, length(vec2(x, y) - dp)) * (1.0 - ph) * step(uBangV.z, h1(cell + 2.2 + uBangSeed));
+      sc += mix(vec3(0.92, 0.96, 1.0), uBangC, 0.35 + 0.4 * (1.0 - uBangW.w)) * (crest * 0.9 + foam * 0.35 + drop * 1.3) * W * rise;
+    }
+  }
   vec3 col = max(sc, h);
   // Partikel-Ereignisse: viele feine Koerner unterschiedlicher Groesse, in verschiedenen Formen verteilt,
   // tauchen unterschiedlich auf und verfluechtigen sich unterschiedlich (laufen mit in die Spuren)
@@ -527,7 +634,7 @@ void main(){
       float fl = float(L);
       float g = fl < 0.5 ? 0.11 : 0.067;
       float ra = seed * 2.1 + fl * 1.3;
-      vec2 dr = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * d + fl * 0.37;
+      vec2 dr = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * d * (1.0 - fl * 0.3 * age) + fl * 0.37;   // zweite Kornlage liegt tiefer: Parallaxe
       vec2 cid = floor(dr / g);
       vec2 cst = fract(dr / g) - 0.5;
       float hh = h1(dot(cid, vec2(12.9898, 78.233)) + seed + fl * 31.0);
