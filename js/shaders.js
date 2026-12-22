@@ -1118,130 +1118,188 @@ vec3 scene(vec2 uv, vec2 p){
 }`,
 
   reef: `
-// Riff: eine Gruppe glaenzender, organischer 3D-Gebilde (Traubenblasen, Glanzklumpen, Seeigel, Koralle,
-// Moospolster, Glasblasen), langsam umkreist. Licht faellt auf dem Beat aus wechselnden Richtungen,
-// mal voll, mal nur als Neon-Kante. Bass laesst die Formen atmen, Hoehen strecken die Stacheln.
+// Riff: eine dicht gepackte Gruppe glaenzender, organischer 3D-Gebilde, echt raeumlich gerechnet (Raymarching).
+// 14 Gebilde aus 8 Arten: Traubenblasen, Glanzklumpen, Seeigel, Koralle, Moospolster, Glasblase, Chrom-Schwamm,
+// Anemone. Das Riff waechst Stueck fuer Stueck, steht, vergeht und baut sich neu und anders auf (im Organismus mit
+// dem Kapitel). Studiolicht mit Softboxen, Glanz, Chrom spiegelt, Glas bricht. Licht wechselt je Takt die Richtung,
+// schlaegt auf dem Beat an, manchmal nur Neonkante. Bass laesst atmen, Hoehen strecken Stacheln und Fuehler.
 float smin(float a, float b, float k){ float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
-float bumps(vec3 p, float f){ return sin(p.x * f) * sin(p.y * f * 1.1) * sin(p.z * f * 0.9); }
-vec2 rmap(vec3 p){
-  p *= 1.25;   // Gruppe dichter gepackt
-  float br = 1.0 + 0.05 * uBass;
-  // Traubenblasen (rosa)
-  vec3 q = p - vec3(0.15, -0.3, 0.25);
-  float d1 = length(q) - 0.3 * br;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    vec3 o = vec3(sin(fi * 2.1), cos(fi * 1.7) * 0.8, sin(fi * 3.3 + 1.0)) * 0.36;
-    d1 = smin(d1, length(q - o) - (0.17 + 0.05 * sin(fi * 4.0 + uTime * 0.4)) * br, 0.08);
-  }
-  d1 += bumps(q, 14.0) * 0.012;
-  vec2 m = vec2(d1, 1.0);
-  // Glanzklumpen (orange)
-  q = p - vec3(0.35, 0.35, 0.05);
-  float d2 = smin(length(q) - 0.3 * br, length(q - vec3(0.25, 0.1, -0.1)) - 0.22, 0.15);
-  d2 = smin(d2, length(q - vec3(-0.1, 0.2, 0.15)) - 0.18, 0.12);
-  if (d2 < m.x) m = vec2(d2, 2.0);
-  // Seeigel (violett): Kugel mit Stacheln, die mit den Hoehen wachsen
-  q = p - vec3(0.95, 0.55, -0.25);
-  q.xz = rot(uTime * 0.15) * q.xz;
-  float d3 = length(q) - 0.24;
-  if (d3 < 0.8) {
-    float sl = 0.42 + 0.2 * uHigh;
-    for (int k = 0; k < 18; k++) {                      // Stacheln gleichmaessig verteilt (Goldener Winkel)
-      float fk = float(k) + 0.5;
-      float zz = 1.0 - 2.0 * fk / 18.0, rr = sqrt(1.0 - zz * zz), ph = fk * 2.39996;
-      vec3 dk = vec3(cos(ph) * rr, zz, sin(ph) * rr);
-      vec3 pa = q - dk * 0.15; float hh = clamp(dot(pa, dk) / sl, 0.0, 1.0);
-      d3 = min(d3, length(pa - dk * sl * hh) - 0.035 * (1.0 - hh) - 0.004);
+float h11(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+vec3 h31(float x){ return vec3(h11(x), h11(x + 17.3), h11(x + 41.7)); }
+float RG, RSEED;                        // Wachstum 0..1.3, Anordnung
+// Gebilde i: Mitte (xyz) und Groesse (w)
+vec4 rObj(float i){
+  float fi = i + 0.5;
+  float zz = 1.0 - 2.0 * fi / 14.0, rr = sqrt(max(0.0, 1.0 - zz * zz)), ph = fi * 2.39996 + RSEED * 3.1;
+  vec3 j = h31(i * 7.13 + RSEED * 13.7) - 0.5;
+  vec3 c = vec3(cos(ph) * rr, zz * 0.62, sin(ph) * rr) * (0.62 + 0.25 * h11(i + RSEED * 5.0)) + j * 0.18;
+  float sz = 0.2 + 0.13 * h11(i * 3.7 + RSEED * 2.3);
+  // waechst nacheinander auf, vergeht in anderer Reihenfolge
+  float t0 = h11(i * 1.91 + RSEED * 9.1) * 0.75;
+  float s = smoothstep(t0, t0 + 0.22, RG) * (1.0 - smoothstep(1.05 + 0.15 * h11(i + 3.0), 1.25, RG + 0.0));
+  return vec4(c, sz * s);
+}
+float rType(float i){ return mod(i + floor(RSEED * 8.0), 8.0); }
+float rSDF(vec3 q, float ty, float i, float sz){
+  // q relativ zur Mitte, sz = Groesse (inkl. Wachstum)
+  float br = 1.0 + 0.06 * uBass;
+  float a = h11(i * 5.3 + RSEED) * 6.2832 + uTime * (0.05 + 0.08 * h11(i * 2.2));
+  q.xz = rot(a) * q.xz;
+  q /= sz;                               // Einheitsgroesse ~1
+  float d;
+  if (ty < 0.5) {                        // Traubenblasen
+    d = length(q) - 0.55 * br;
+    for (int k = 0; k < 6; k++) {
+      float fk = float(k);
+      vec3 o = normalize(vec3(sin(fk * 2.1 + i), cos(fk * 1.7) * 0.9, sin(fk * 3.3 + 1.0))) * 0.62;
+      d = smin(d, length(q - o) - (0.36 + 0.07 * sin(fk * 4.0 + uTime * 0.5)) * br, 0.12);
+    }
+    d += sin(q.x * 9.0) * sin(q.y * 10.0) * sin(q.z * 8.0) * 0.015;
+  } else if (ty < 1.5) {                 // Glanzklumpen, wabernd
+    vec3 w = q + 0.12 * sin(q.yzx * 3.0 + uTime * 0.6);
+    d = smin(length(w) - 0.7 * br, length(w - vec3(0.55, 0.25, -0.2)) - 0.45, 0.3);
+    d = smin(d, length(w - vec3(-0.3, 0.45, 0.3)) - 0.38, 0.25);
+  } else if (ty < 2.5) {                 // Seeigel
+    d = length(q) - 0.45;
+    if (d < 1.4) {
+      float sl = 0.75 + 0.35 * uHigh;
+      for (int k = 0; k < 16; k++) {
+        float fk = float(k) + 0.5;
+        float zk = 1.0 - 2.0 * fk / 16.0, rk = sqrt(1.0 - zk * zk), pk = fk * 2.39996;
+        vec3 dk = vec3(cos(pk) * rk, zk, sin(pk) * rk);
+        vec3 pa = q - dk * 0.3; float hh = clamp(dot(pa, dk) / sl, 0.0, 1.0);
+        d = min(d, length(pa - dk * sl * hh) - 0.07 * (1.0 - hh) - 0.008);
+      }
+    }
+  } else if (ty < 3.5) {                 // Koralle: Aeste
+    float sw = 0.12 * sin(uTime * 0.5 + i);
+    d = sdCap(q, vec3(0.0, -0.8, 0.0), vec3(0.0, 0.1, 0.0), 0.2);
+    d = smin(d, sdCap(q, vec3(0.0, 0.0, 0.0), vec3(-0.6 + sw, 0.65, 0.15), 0.15), 0.12);
+    d = smin(d, sdCap(q, vec3(0.0, 0.05, 0.0), vec3(0.55, 0.7 + sw, -0.15), 0.14), 0.12);
+    d = smin(d, sdCap(q, vec3(-0.35, 0.35, 0.08), vec3(-0.8, 0.3, 0.5), 0.1), 0.1);
+    d = smin(d, sdCap(q, vec3(0.28, 0.4, -0.08), vec3(0.8, 0.35 - sw, 0.4), 0.1), 0.1);
+    d += sin(q.x * 18.0) * sin(q.y * 17.0) * sin(q.z * 19.0) * 0.012;
+  } else if (ty < 4.5) {                 // Moospolster: huckelige Kugeln
+    d = length(q) - 0.6 * br;
+    d = smin(d, length(q - vec3(0.6, -0.15, 0.2)) - 0.45, 0.1);
+    d = smin(d, length(q - vec3(-0.35, -0.1, 0.5)) - 0.4, 0.1);
+    d += sin(q.x * 30.0) * sin(q.y * 31.0) * sin(q.z * 29.0) * 0.03;
+  } else if (ty < 5.5) {                 // Glasblase mit kleinen Begleitern
+    d = length(q) - 0.7;
+    d = min(d, length(q - vec3(0.8, 0.5, 0.2)) - 0.22);
+    d = min(d, length(q - vec3(-0.6, 0.7, -0.3)) - 0.15);
+  } else if (ty < 6.5) {                 // Chrom-Schwamm: Kugel aus feinem Gitterwerk (Gyroid)
+    float k = 4.5 + 1.5 * h11(i);
+    vec3 g = q * k + uTime * 0.15;
+    float gy = (abs(dot(sin(g), cos(g.yzx))) - 0.32) / k;
+    d = max(length(q) - 0.8 * br, gy * 0.7);
+    d = min(d, length(q) - 0.28);                               // Kern, damit das Gitter einen Halt hat
+  } else {                               // Anemone: Fuehler mit Kugelspitzen
+    d = length(q - vec3(0.0, -0.4, 0.0)) - 0.35;
+    float fl = 0.75 + 0.3 * uHigh;
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      float an = fk * 0.8976, tilt = 0.5 + 0.25 * sin(fk * 1.7);
+      vec3 tip = vec3(0.0, -0.3, 0.0) + vec3(cos(an) * tilt, 1.0, sin(an) * tilt) * fl + 0.08 * sin(uTime * 0.9 + fk) * vec3(1.0, 0.0, 1.0);
+      d = smin(d, sdCap(q, vec3(0.0, -0.35, 0.0), tip, 0.07), 0.08);
+      d = min(d, length(q - tip) - 0.13);
     }
   }
-  if (d3 < m.x) m = vec2(d3, 3.0);
-  // Koralle (gelb): verzweigte Aeste
-  q = p - vec3(-0.95, -0.05, 0.35);
-  float sw = 0.08 * sin(uTime * 0.5);
-  float d4 = sdCap(q, vec3(0.0, -0.45, 0.0), vec3(0.0, 0.1, 0.0), 0.12);
-  d4 = smin(d4, sdCap(q, vec3(0.0, 0.0, 0.0), vec3(-0.35 + sw, 0.35, 0.1), 0.09), 0.08);
-  d4 = smin(d4, sdCap(q, vec3(0.0, 0.05, 0.0), vec3(0.3, 0.4 + sw, -0.1), 0.08), 0.08);
-  d4 = smin(d4, sdCap(q, vec3(-0.2, 0.2, 0.05), vec3(-0.45, 0.15, 0.3), 0.06), 0.06);
-  d4 = smin(d4, sdCap(q, vec3(0.15, 0.25, -0.05), vec3(0.45, 0.2 - sw, 0.2), 0.06), 0.06);
-  d4 += bumps(q, 22.0) * 0.008;
-  if (d4 < m.x) m = vec2(d4, 4.0);
-  // Moospolster (gruen): huckelige Kugeln
-  q = p - vec3(-0.75, -0.65, -0.15);
-  float d5 = length(q) - 0.25 * br;
-  d5 = smin(d5, length(q - vec3(0.35, -0.05, 0.1)) - 0.2, 0.06);
-  d5 = smin(d5, length(q - vec3(-0.2, 0.0, 0.3)) - 0.18, 0.06);
-  d5 += bumps(q, 40.0) * 0.012;
-  if (d5 < m.x) m = vec2(d5, 5.0);
-  // Glasblasen (Chrom)
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    vec3 c = vec3(-0.2 + 0.25 * fi, 0.75 + 0.15 * sin(fi * 2.0 + uTime * 0.6), 0.4 - 0.2 * fi);
-    float d6 = length(p - c) - (0.08 + 0.04 * fi);
-    if (d6 < m.x) m = vec2(d6, 6.0);
+  return d * sz;
+}
+vec2 rmap(vec3 p){
+  vec2 m = vec2(10.0, -1.0);
+  for (int k = 0; k < 14; k++) {
+    float i = float(k);
+    vec4 o = rObj(i);
+    if (o.w < 0.004) continue;
+    float bd = length(p - o.xyz) - o.w * 1.75;
+    if (bd > m.x) continue;              // Begrenzungskugel: weiter weg als das Naechste, nicht genauer rechnen
+    float d = rSDF(p - o.xyz, rType(i), i, o.w);
+    if (d < m.x) m = vec2(d, i);
   }
-  // Schaum aus kleinen Blasen zwischen den Gebilden
-  for (int i = 0; i < 6; i++) {
-    float fi = float(i);
-    vec3 c = vec3(sin(fi * 1.9) * 0.55, -0.1 + cos(fi * 2.7) * 0.45, 0.55 + 0.1 * sin(fi * 5.0 + uTime * 0.3));
-    float d7 = length(p - c) - (0.05 + 0.03 * fract(fi * 0.37));
-    if (d7 < m.x) m = vec2(d7, 6.0);
-  }
-  m.x /= 1.25;
   return m;
 }
 vec3 rnorm(vec3 p){
-  vec2 e = vec2(0.002, -0.002);
+  vec2 e = vec2(0.0015, -0.0015);
   return normalize(e.xyy * rmap(p + e.xyy).x + e.yyx * rmap(p + e.yyx).x + e.yxy * rmap(p + e.yxy).x + e.xxx * rmap(p + e.xxx).x);
 }
+// Studio: dunkler Raum, zwei Softboxen und ein Streiflicht, Palette im Hintergrund
+vec3 rEnv(vec3 d){
+  vec3 c = mix(uC0 * 0.12 + 0.03, mix(uC1, uC2, 0.5 + 0.5 * d.x) * 0.45 + 0.08, smoothstep(-0.4, 0.8, d.y));
+  c += vec3(1.0) * smoothstep(0.55, 0.85, d.y) * 1.5;                                      // Softbox oben
+  c += mix(vec3(1.0), uC2, 0.3) * smoothstep(0.7, 0.92, dot(d, normalize(vec3(-0.9, 0.3, 0.4)))) * 1.3;    // seitlich
+  c += mix(vec3(1.0), uC1, 0.3) * smoothstep(0.75, 0.95, dot(d, normalize(vec3(0.8, 0.1, -0.6)))) * 0.9;   // Gegenlicht
+  c += mix(vec3(1.0), uC1, 0.5) * smoothstep(0.03, 0.0, abs(d.y - 0.15)) * smoothstep(0.0, 0.5, d.z) * 0.6;   // Streifen
+  return c;
+}
+vec3 rBase(float ty, float i){
+  vec3 b = ty < 0.5 ? vec3(0.95, 0.32, 0.58) : ty < 1.5 ? vec3(1.0, 0.42, 0.08) : ty < 2.5 ? vec3(0.58, 0.28, 1.0)
+         : ty < 3.5 ? vec3(1.0, 0.88, 0.18) : ty < 4.5 ? vec3(0.5, 0.68, 0.22) : ty < 5.5 ? vec3(0.75, 0.9, 1.0)
+         : ty < 6.5 ? vec3(0.85, 0.86, 0.9) : vec3(0.2, 0.85, 0.78);
+  // jede Wiederkehr leicht anders getoent, ein Teil in die Palette gezogen
+  b = hueRot(b, (h11(i * 9.1 + RSEED) - 0.5) * 0.5);
+  return mix(b, i < 7.0 ? uC1 : uC2, 0.2);
+}
 vec3 scene(vec2 uv, vec2 p){
-  float ca = uTime * 0.06;
-  vec3 ro = vec3(sin(ca) * 3.4, 0.35 + 0.25 * sin(uTime * 0.04), cos(ca) * 3.4);
+  // Wachstum: im Organismus folgt es dem Kapitel, sonst ein eigener Zyklus von ~50 s mit neuer Anordnung
+  float cyc = uTime * 0.02;
+  RG = uGrowA > 0.001 ? 0.08 + uGrow.x * 1.0 : fract(cyc) * 1.3;
+  RSEED = uGrowA > 0.001 ? floor(uGrowK.w) * 0.37 : floor(cyc) * 0.61;
+  float ca = uTime * 0.05;
+  float dist = 3.3 - 0.4 * smoothstep(0.2, 0.9, RG);
+  vec3 ro = vec3(sin(ca) * dist, 0.45 + 0.3 * sin(uTime * 0.035), cos(ca) * dist);
   vec3 fw = normalize(-ro), rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw)), up = cross(fw, rt);
-  vec3 rd = normalize(fw * 1.6 + rt * p.x + up * p.y);
-  vec3 col = uC0 * 0.05 * (1.0 - length(p) * 0.5);
-  // nur rechnen, wo die Gruppe liegt
-  float b = dot(ro, rd), cc = dot(ro, ro) - 2.0 * 2.0, h = b * b - cc;
+  vec3 rd = normalize(fw * 1.7 + rt * p.x + up * p.y);
+  vec3 col = uC0 * 0.06 * (1.0 - length(p) * 0.6) + uC2 * 0.03 * smoothstep(0.3, -0.5, p.y);
+  float b = dot(ro, rd), cc = dot(ro, ro) - 1.75 * 1.75, h = b * b - cc;
   if (h < 0.0) return col;
   float t = max(0.0, -b - sqrt(h)), tmax = -b + sqrt(h);
-  vec2 m = vec2(1.0, 0.0);
-  for (int i = 0; i < 72; i++) {
+  vec2 m = vec2(1.0, -1.0);
+  for (int k = 0; k < 90; k++) {
     m = rmap(ro + rd * t);
-    if (m.x < 0.0015 || t > tmax) break;
-    t += m.x * 0.9;
+    if (m.x < 0.001 * (1.0 + t) || t > tmax) break;
+    t += m.x * 0.85;
   }
-  if (t > tmax) return col;
+  if (t > tmax || m.y < 0.0) return col;
   vec3 pos = ro + rd * t, n = rnorm(pos);
-  // Material: eigene Grundfarbe, halb in die Palette gezogen
-  float id = m.y;
-  vec3 base = id < 1.5 ? vec3(0.85, 0.3, 0.5) : id < 2.5 ? vec3(0.95, 0.4, 0.12) : id < 3.5 ? vec3(0.55, 0.25, 0.95)
-            : id < 4.5 ? vec3(0.9, 0.85, 0.2) : id < 5.5 ? vec3(0.45, 0.6, 0.25) : vec3(0.8, 0.85, 0.9);
-  vec3 palc = id < 2.5 ? uC1 : id < 4.5 ? uC2 : mix(uC1, uC2, 0.5);
-  base = mix(base, palc, 0.3) * 1.15;
-  // Licht: Richtung wechselt jeden Takt, Staerke folgt dem Beat, mal nur Kantenlicht
+  float i = m.y, ty = rType(i);
+  vec3 base = rBase(ty, i);
+  // Licht: Richtung wechselt jeden Takt, schlaegt auf dem Beat an, manchmal nur Neonkante
   float bar = floor(uBeatT / 4.0);
-  float la = hash(vec2(bar, 3.1)) * 6.2832;
-  vec3 L = normalize(vec3(cos(la), 0.6 + 0.6 * hash(vec2(bar, 7.7)), sin(la)));
+  float la = h11(bar * 3.1) * 6.2832;
+  vec3 L = normalize(vec3(cos(la), 0.7 + 0.6 * h11(bar * 7.7), sin(la)));
   float hit = pow(1.0 - fract(uBeatT), 2.0);
-  float onlyRim = step(0.7, hash(vec2(bar, 11.3)));
-  float key = (0.75 + 0.6 * hit * (0.3 + uPulse)) * (1.0 - onlyRim * 0.8);
-  float dif = max(dot(n, L), 0.0);
-  vec3 rf = reflect(rd, n);
-  float gloss = id > 5.5 ? 140.0 : id > 4.5 ? 10.0 : 70.0;
-  float spec = pow(max(dot(rf, L), 0.0), gloss);
-  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-  vec3 env = mix(uC0 * 0.3, mix(uC1, uC2, 0.5 + 0.5 * rf.x), smoothstep(-0.3, 0.8, rf.y));
-  float ao = clamp(rmap(pos + n * 0.08).x / 0.08, 0.3, 1.0);
-  vec3 L2 = normalize(vec3(-L.x, 0.3, -L.z));          // Gegenlicht in Palettenfarbe
-  vec3 c = base * (0.12 + dif * key * 1.2) * ao + base * uC1 * max(dot(n, L2), 0.0) * 0.35 * ao;
-  c += vec3(1.0) * pow(max(dot(rf, L2), 0.0), gloss) * 0.5 * (id > 4.5 && id < 5.5 ? 0.1 : 1.0);
-  c += vec3(1.0) * spec * key * (id > 4.5 && id < 5.5 ? 0.15 : 1.2);
-  c += env * fres * (id > 5.5 ? 1.2 : 0.45);
-  // Neonkante (cyan/magenta), stark wenn nur Kantenlicht
-  vec3 neon = mix(vec3(0.1, 0.9, 1.0), vec3(1.0, 0.2, 0.8), 0.5 + 0.5 * sin(bar * 1.7));
-  c += mix(neon, uC2, 0.4) * fres * (0.25 + onlyRim * 1.2 * (0.5 + hit));
-  if (id > 5.5) c = mix(c, env * 1.3 + spec, 0.5);      // Glas spiegelt die Umgebung
+  float onlyRim = step(0.78, h11(bar * 11.3)) * step(0.3, uLevel);
+  float key = (0.8 + 0.55 * hit * (0.3 + uPulse)) * (1.0 - onlyRim * 0.8);
+  vec3 L2 = normalize(vec3(-L.x, 0.25, -L.z));
+  vec3 V = -rd, rf = reflect(rd, n);
+  float dif = max(dot(n, L), 0.0), dif2 = max(dot(n, L2), 0.0);
+  float fres = pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  float ao = clamp(0.35 + 0.65 * rmap(pos + n * 0.06).x / 0.06, 0.25, 1.0);
+  vec3 c;
+  if (ty > 4.5 && ty < 5.5) {
+    // Glas: dunkler Koerper, Umgebung spiegelt am Rand, gebrochener Blick nach innen, helle Glanzpunkte
+    vec3 rr2 = refract(rd, n, 0.75);
+    c = rEnv(rr2) * base * 0.9 + rEnv(rf) * (0.25 + 0.75 * fres) + base * 0.12;
+    c += vec3(1.0) * pow(max(dot(rf, L), 0.0), 200.0) * 2.0 * key;
+  } else if (ty > 5.5 && ty < 6.5) {
+    // Chrom: spiegelt die Umgebung, leicht getoent
+    c = rEnv(rf) * mix(vec3(1.0), base, 0.3) * (0.4 + 0.6 * ao) * 1.3 + vec3(1.0) * pow(max(dot(rf, L), 0.0), 90.0) * key * 1.5;
+  } else {
+    float rough = ty > 3.5 && ty < 4.5 ? 1.0 : 0.0;
+    float gloss = rough > 0.5 ? 12.0 : 80.0;
+    c = base * (0.07 + dif * key * 1.15 + dif2 * 0.3 * uC1) * ao;
+    c += base * 0.25 * max(0.0, dot(n, vec3(0.0, -1.0, 0.0))) * uC2;                   // Bodenreflex von unten
+    float sp = pow(max(dot(rf, L), 0.0), gloss) * key + pow(max(dot(rf, L2), 0.0), gloss) * 0.4;
+    c += vec3(1.0) * sp * (rough > 0.5 ? 0.12 : 1.1);
+    c += rEnv(rf) * fres * (rough > 0.5 ? 0.15 : 0.7) * ao;                            // Softboxen spiegeln sich
+  }
+  vec3 neon = mix(vec3(0.1, 0.9, 1.0), vec3(1.0, 0.2, 0.8), 0.5 + 0.5 * sin(bar * 1.7 + i));
+  c += mix(neon, uC2, 0.35) * fres * (0.2 + onlyRim * 1.4 * (0.4 + hit));
+  // Tiefe: weiter hinten etwas dunkler
+  c *= mix(1.0, 0.65, smoothstep(2.6, 4.2, t));
   return c;
 }`,
 
