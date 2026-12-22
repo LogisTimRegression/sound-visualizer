@@ -18,6 +18,7 @@ SV.MODES = [
   { id: 'space',  name: 'Raumflug',      key: 'w', kind: 'org', energetic: true,  hint: 'Flug durch einen Sternentunnel' },
   { id: 'hyper',  name: 'Hyperraum',     key: 'y', kind: 'org', energetic: true,  hint: 'Endless Runner: Lichtbahn und Gitter rasen vorbei, Sterne ziehen zu Streifen' },
   { id: 'galaxy', name: 'Galaxienflug',  key: 'ö', kind: 'org', energetic: false, hint: 'Galaxien kommen auf einen zu, man fliegt durch sie hindurch' },
+  { id: 'reef',   name: 'Riff',          key: 'ä', kind: 'org', energetic: false, hint: 'Glänzende 3D-Gebilde wie ein Korallenriff, Licht wechselt auf dem Beat' },
   { id: 'biocyber', name: 'Bio-Cyber',   key: 'e', kind: 'org', energetic: true,  hint: 'Adern werden Leiterbahnen' },
   { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
   { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
@@ -1114,6 +1115,134 @@ vec3 scene(vec2 uv, vec2 p){
   float line = exp(-d * d * 3000.0) * 0.9 + 0.18 * exp(-d * 14.0);
   col += mix(uC2, vec3(1.0), 0.25) * line * (0.5 + 0.5 * uLevel + 0.3 * uPulse);
   return col;
+}`,
+
+  reef: `
+// Riff: eine Gruppe glaenzender, organischer 3D-Gebilde (Traubenblasen, Glanzklumpen, Seeigel, Koralle,
+// Moospolster, Glasblasen), langsam umkreist. Licht faellt auf dem Beat aus wechselnden Richtungen,
+// mal voll, mal nur als Neon-Kante. Bass laesst die Formen atmen, Hoehen strecken die Stacheln.
+float smin(float a, float b, float k){ float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
+float bumps(vec3 p, float f){ return sin(p.x * f) * sin(p.y * f * 1.1) * sin(p.z * f * 0.9); }
+vec2 rmap(vec3 p){
+  p *= 1.25;   // Gruppe dichter gepackt
+  float br = 1.0 + 0.05 * uBass;
+  // Traubenblasen (rosa)
+  vec3 q = p - vec3(0.15, -0.3, 0.25);
+  float d1 = length(q) - 0.3 * br;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec3 o = vec3(sin(fi * 2.1), cos(fi * 1.7) * 0.8, sin(fi * 3.3 + 1.0)) * 0.36;
+    d1 = smin(d1, length(q - o) - (0.17 + 0.05 * sin(fi * 4.0 + uTime * 0.4)) * br, 0.08);
+  }
+  d1 += bumps(q, 14.0) * 0.012;
+  vec2 m = vec2(d1, 1.0);
+  // Glanzklumpen (orange)
+  q = p - vec3(0.35, 0.35, 0.05);
+  float d2 = smin(length(q) - 0.3 * br, length(q - vec3(0.25, 0.1, -0.1)) - 0.22, 0.15);
+  d2 = smin(d2, length(q - vec3(-0.1, 0.2, 0.15)) - 0.18, 0.12);
+  if (d2 < m.x) m = vec2(d2, 2.0);
+  // Seeigel (violett): Kugel mit Stacheln, die mit den Hoehen wachsen
+  q = p - vec3(0.95, 0.55, -0.25);
+  q.xz = rot(uTime * 0.15) * q.xz;
+  float d3 = length(q) - 0.24;
+  if (d3 < 0.8) {
+    float sl = 0.42 + 0.2 * uHigh;
+    for (int k = 0; k < 18; k++) {                      // Stacheln gleichmaessig verteilt (Goldener Winkel)
+      float fk = float(k) + 0.5;
+      float zz = 1.0 - 2.0 * fk / 18.0, rr = sqrt(1.0 - zz * zz), ph = fk * 2.39996;
+      vec3 dk = vec3(cos(ph) * rr, zz, sin(ph) * rr);
+      vec3 pa = q - dk * 0.15; float hh = clamp(dot(pa, dk) / sl, 0.0, 1.0);
+      d3 = min(d3, length(pa - dk * sl * hh) - 0.035 * (1.0 - hh) - 0.004);
+    }
+  }
+  if (d3 < m.x) m = vec2(d3, 3.0);
+  // Koralle (gelb): verzweigte Aeste
+  q = p - vec3(-0.95, -0.05, 0.35);
+  float sw = 0.08 * sin(uTime * 0.5);
+  float d4 = sdCap(q, vec3(0.0, -0.45, 0.0), vec3(0.0, 0.1, 0.0), 0.12);
+  d4 = smin(d4, sdCap(q, vec3(0.0, 0.0, 0.0), vec3(-0.35 + sw, 0.35, 0.1), 0.09), 0.08);
+  d4 = smin(d4, sdCap(q, vec3(0.0, 0.05, 0.0), vec3(0.3, 0.4 + sw, -0.1), 0.08), 0.08);
+  d4 = smin(d4, sdCap(q, vec3(-0.2, 0.2, 0.05), vec3(-0.45, 0.15, 0.3), 0.06), 0.06);
+  d4 = smin(d4, sdCap(q, vec3(0.15, 0.25, -0.05), vec3(0.45, 0.2 - sw, 0.2), 0.06), 0.06);
+  d4 += bumps(q, 22.0) * 0.008;
+  if (d4 < m.x) m = vec2(d4, 4.0);
+  // Moospolster (gruen): huckelige Kugeln
+  q = p - vec3(-0.75, -0.65, -0.15);
+  float d5 = length(q) - 0.25 * br;
+  d5 = smin(d5, length(q - vec3(0.35, -0.05, 0.1)) - 0.2, 0.06);
+  d5 = smin(d5, length(q - vec3(-0.2, 0.0, 0.3)) - 0.18, 0.06);
+  d5 += bumps(q, 40.0) * 0.012;
+  if (d5 < m.x) m = vec2(d5, 5.0);
+  // Glasblasen (Chrom)
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec3 c = vec3(-0.2 + 0.25 * fi, 0.75 + 0.15 * sin(fi * 2.0 + uTime * 0.6), 0.4 - 0.2 * fi);
+    float d6 = length(p - c) - (0.08 + 0.04 * fi);
+    if (d6 < m.x) m = vec2(d6, 6.0);
+  }
+  // Schaum aus kleinen Blasen zwischen den Gebilden
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    vec3 c = vec3(sin(fi * 1.9) * 0.55, -0.1 + cos(fi * 2.7) * 0.45, 0.55 + 0.1 * sin(fi * 5.0 + uTime * 0.3));
+    float d7 = length(p - c) - (0.05 + 0.03 * fract(fi * 0.37));
+    if (d7 < m.x) m = vec2(d7, 6.0);
+  }
+  m.x /= 1.25;
+  return m;
+}
+vec3 rnorm(vec3 p){
+  vec2 e = vec2(0.002, -0.002);
+  return normalize(e.xyy * rmap(p + e.xyy).x + e.yyx * rmap(p + e.yyx).x + e.yxy * rmap(p + e.yxy).x + e.xxx * rmap(p + e.xxx).x);
+}
+vec3 scene(vec2 uv, vec2 p){
+  float ca = uTime * 0.06;
+  vec3 ro = vec3(sin(ca) * 3.4, 0.35 + 0.25 * sin(uTime * 0.04), cos(ca) * 3.4);
+  vec3 fw = normalize(-ro), rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw)), up = cross(fw, rt);
+  vec3 rd = normalize(fw * 1.6 + rt * p.x + up * p.y);
+  vec3 col = uC0 * 0.05 * (1.0 - length(p) * 0.5);
+  // nur rechnen, wo die Gruppe liegt
+  float b = dot(ro, rd), cc = dot(ro, ro) - 2.0 * 2.0, h = b * b - cc;
+  if (h < 0.0) return col;
+  float t = max(0.0, -b - sqrt(h)), tmax = -b + sqrt(h);
+  vec2 m = vec2(1.0, 0.0);
+  for (int i = 0; i < 72; i++) {
+    m = rmap(ro + rd * t);
+    if (m.x < 0.0015 || t > tmax) break;
+    t += m.x * 0.9;
+  }
+  if (t > tmax) return col;
+  vec3 pos = ro + rd * t, n = rnorm(pos);
+  // Material: eigene Grundfarbe, halb in die Palette gezogen
+  float id = m.y;
+  vec3 base = id < 1.5 ? vec3(0.85, 0.3, 0.5) : id < 2.5 ? vec3(0.95, 0.4, 0.12) : id < 3.5 ? vec3(0.55, 0.25, 0.95)
+            : id < 4.5 ? vec3(0.9, 0.85, 0.2) : id < 5.5 ? vec3(0.45, 0.6, 0.25) : vec3(0.8, 0.85, 0.9);
+  vec3 palc = id < 2.5 ? uC1 : id < 4.5 ? uC2 : mix(uC1, uC2, 0.5);
+  base = mix(base, palc, 0.3) * 1.15;
+  // Licht: Richtung wechselt jeden Takt, Staerke folgt dem Beat, mal nur Kantenlicht
+  float bar = floor(uBeatT / 4.0);
+  float la = hash(vec2(bar, 3.1)) * 6.2832;
+  vec3 L = normalize(vec3(cos(la), 0.6 + 0.6 * hash(vec2(bar, 7.7)), sin(la)));
+  float hit = pow(1.0 - fract(uBeatT), 2.0);
+  float onlyRim = step(0.7, hash(vec2(bar, 11.3)));
+  float key = (0.75 + 0.6 * hit * (0.3 + uPulse)) * (1.0 - onlyRim * 0.8);
+  float dif = max(dot(n, L), 0.0);
+  vec3 rf = reflect(rd, n);
+  float gloss = id > 5.5 ? 140.0 : id > 4.5 ? 10.0 : 70.0;
+  float spec = pow(max(dot(rf, L), 0.0), gloss);
+  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+  vec3 env = mix(uC0 * 0.3, mix(uC1, uC2, 0.5 + 0.5 * rf.x), smoothstep(-0.3, 0.8, rf.y));
+  float ao = clamp(rmap(pos + n * 0.08).x / 0.08, 0.3, 1.0);
+  vec3 L2 = normalize(vec3(-L.x, 0.3, -L.z));          // Gegenlicht in Palettenfarbe
+  vec3 c = base * (0.12 + dif * key * 1.2) * ao + base * uC1 * max(dot(n, L2), 0.0) * 0.35 * ao;
+  c += vec3(1.0) * pow(max(dot(rf, L2), 0.0), gloss) * 0.5 * (id > 4.5 && id < 5.5 ? 0.1 : 1.0);
+  c += vec3(1.0) * spec * key * (id > 4.5 && id < 5.5 ? 0.15 : 1.2);
+  c += env * fres * (id > 5.5 ? 1.2 : 0.45);
+  // Neonkante (cyan/magenta), stark wenn nur Kantenlicht
+  vec3 neon = mix(vec3(0.1, 0.9, 1.0), vec3(1.0, 0.2, 0.8), 0.5 + 0.5 * sin(bar * 1.7));
+  c += mix(neon, uC2, 0.4) * fres * (0.25 + onlyRim * 1.2 * (0.5 + hit));
+  if (id > 5.5) c = mix(c, env * 1.3 + spec, 0.5);      // Glas spiegelt die Umgebung
+  return c;
 }`,
 
   hyper: `

@@ -89,7 +89,7 @@ SV.theme = {
       speed: 0.3, flash: 0, pulseDecaySec: 1.2, energy: 0.1, modeFadeSec: 10.0, minBars: 32,
       sway: 1.0, kick: 0, burst: 0, trip: 0, dim: 0.8, timeSwitchSec: 120,
       transitions: ['blend', 'dissolve'], transitionBeats: 0, feedback: 0.8, fbZoom: 1.002, fbRot: 0.0005,
-      modes: { fog: 1, oil: 1, ink: 0.8, lava: 1, metamorph: 1, space: 0.2, biocyber: 0.2, river: 0.7, nebula: 1, rays: 0.4, aurora: 0.9, waves: 0.6, fields: 1, foil: 0.3, pulse: 0, shapes: 0, beams: 0, prism: 0.6, cliprays: 0.5, clipmap: 1, clipedge: 0.3, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 0.3, hyper: 0.3, galaxy: 0.8 }
+      modes: { fog: 1, oil: 1, ink: 0.8, lava: 1, metamorph: 1, space: 0.2, biocyber: 0.2, river: 0.7, nebula: 1, rays: 0.4, aurora: 0.9, waves: 0.6, fields: 1, foil: 0.3, pulse: 0, shapes: 0, beams: 0, prism: 0.6, cliprays: 0.5, clipmap: 1, clipedge: 0.3, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 0.3, hyper: 0.3, galaxy: 0.8, reef: 0.7 }
     },
     ambient: {
       name: 'Ambient', bpm: { min: 60, max: 120, center: 85 },
@@ -97,7 +97,7 @@ SV.theme = {
       speed: 0.45, flash: 0, pulseDecaySec: 0.8, energy: 0.1, modeFadeSec: 8.0, minBars: 32,
       sway: 0.8, kick: 0.15, burst: 0, trip: 0.35, timeSwitchSec: 60,
       transitions: ['dissolve', 'blend'], transitionBeats: 0, feedback: 0.88, fbZoom: 1.003, fbRot: 0.0008,
-      modes: { fog: 1, oil: 1, ink: 1, lava: 0.8, metamorph: 1, space: 0.6, biocyber: 0.4, river: 1, nebula: 1, rays: 0.7, aurora: 1, waves: 1, fields: 0.9, foil: 0.8, pulse: 0, shapes: 0.1, beams: 0.1, prism: 0.9, cliprays: 0.8, clipmap: 1, clipedge: 0.5, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 0.4, hyper: 0.4, galaxy: 0.8 }
+      modes: { fog: 1, oil: 1, ink: 1, lava: 0.8, metamorph: 1, space: 0.6, biocyber: 0.4, river: 1, nebula: 1, rays: 0.7, aurora: 1, waves: 1, fields: 0.9, foil: 0.8, pulse: 0, shapes: 0.1, beams: 0.1, prism: 0.9, cliprays: 0.8, clipmap: 1, clipedge: 0.5, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 0.4, hyper: 0.4, galaxy: 0.8, reef: 0.7 }
     },
     house: {
       name: 'House', bpm: { min: 110, max: 130, center: 124 },
@@ -105,7 +105,7 @@ SV.theme = {
       speed: 0.9, flash: 0.7, pulseDecaySec: 0.25, energy: 0.6, modeFadeSec: 1.5, minBars: 8,
       sway: 0.3, kick: 0.6, burst: 0.25, trip: 0.4,
       transitions: ['dissolve', 'radial', 'blend'], transitionBeats: 16, feedback: 0.65, fbZoom: 1.006, fbRot: 0.001,
-      modes: { fog: 1, oil: 0.9, ink: 0.7, lava: 0.7, metamorph: 0.5, space: 0.7, biocyber: 0.7, river: 0.8, nebula: 0.6, rays: 0.9, aurora: 0.6, waves: 0.6, fields: 0.7, foil: 0.4, pulse: 1, shapes: 0.6, beams: 0.8, prism: 0.9, cliprays: 1, clipmap: 0.8, clipedge: 0.8, clipmelt: 0.7, cells: 1, fibers: 0.9, hopper: 0.9, hyper: 0.9, galaxy: 0.8 }
+      modes: { fog: 1, oil: 0.9, ink: 0.7, lava: 0.7, metamorph: 0.5, space: 0.7, biocyber: 0.7, river: 0.8, nebula: 0.6, rays: 0.9, aurora: 0.6, waves: 0.6, fields: 0.7, foil: 0.4, pulse: 1, shapes: 0.6, beams: 0.8, prism: 0.9, cliprays: 1, clipmap: 0.8, clipedge: 0.8, clipmelt: 0.7, cells: 1, fibers: 0.9, hopper: 0.9, hyper: 0.9, galaxy: 0.8, reef: 0.7 }
     },
     techno: {
       name: 'Techno', bpm: { min: 125, max: 150, center: 134 },
@@ -113,7 +113,7 @@ SV.theme = {
       speed: 1.2, flash: 0.9, pulseDecaySec: 0.16, energy: 0.8, modeFadeSec: 0.8, minBars: 8,
       sway: 0.1, kick: 1.0, burst: 0.6, trip: 0.6,
       transitions: ['zoom', 'radial', 'dissolve'], transitionBeats: 16, feedback: 0.72, fbZoom: 1.012, fbRot: 0.002,
-      modes: { fog: 0.9, oil: 0.6, ink: 0.6, lava: 0.4, metamorph: 0.3, space: 1, biocyber: 1, river: 0.6, nebula: 0.5, rays: 1, aurora: 0.3, waves: 0.4, fields: 0.2, foil: 0.2, pulse: 1, shapes: 1, beams: 1, prism: 0.8, cliprays: 1, clipmap: 0.6, clipedge: 1, clipmelt: 0.5, cells: 1, fibers: 0.9, hopper: 0.7, hyper: 0.7, galaxy: 0.8 }
+      modes: { fog: 0.9, oil: 0.6, ink: 0.6, lava: 0.4, metamorph: 0.3, space: 1, biocyber: 1, river: 0.6, nebula: 0.5, rays: 1, aurora: 0.3, waves: 0.4, fields: 0.2, foil: 0.2, pulse: 1, shapes: 1, beams: 1, prism: 0.8, cliprays: 1, clipmap: 0.6, clipedge: 1, clipmelt: 0.5, cells: 1, fibers: 0.9, hopper: 0.7, hyper: 0.7, galaxy: 0.8, reef: 0.7 }
     },
     fast: {
       name: 'Schnell', bpm: { min: 150, max: 190, center: 172 },
@@ -121,7 +121,7 @@ SV.theme = {
       speed: 1.7, flash: 1.0, flashEvery: 2, pulseDecaySec: 0.10, energy: 1.0, modeFadeSec: 0.4, minBars: 8,
       sway: 0.1, kick: 0.8, burst: 1.0, trip: 0.7,
       transitions: ['zoom', 'radial'], transitionBeats: 32, feedback: 0.6, fbZoom: 1.018, fbRot: 0.003,
-      modes: { fog: 0.7, oil: 0.6, ink: 0.6, lava: 0.3, metamorph: 0.2, space: 1, biocyber: 0.9, river: 0.7, nebula: 0.4, rays: 0.9, aurora: 0.3, waves: 0.3, fields: 0.1, foil: 0.1, pulse: 1, shapes: 1, beams: 1, prism: 0.6, cliprays: 1, clipmap: 0.5, clipedge: 1, clipmelt: 0.4, cells: 1, fibers: 0.9, hopper: 1, hyper: 1, galaxy: 0.8 }
+      modes: { fog: 0.7, oil: 0.6, ink: 0.6, lava: 0.3, metamorph: 0.2, space: 1, biocyber: 0.9, river: 0.7, nebula: 0.4, rays: 0.9, aurora: 0.3, waves: 0.3, fields: 0.1, foil: 0.1, pulse: 1, shapes: 1, beams: 1, prism: 0.6, cliprays: 1, clipmap: 0.5, clipedge: 1, clipmelt: 0.4, cells: 1, fibers: 0.9, hopper: 1, hyper: 1, galaxy: 0.8, reef: 0.7 }
     }
   },
   // Neutrale Werte, solange Auto noch keinen Stil erkannt hat
@@ -130,7 +130,7 @@ SV.theme = {
     speed: 1, flash: 0.8, pulseDecaySec: 0.22, energy: null, modeFadeSec: 1.2, minBars: 8,
     sway: 0.3, kick: 0.5, burst: 0.2, trip: 0.3,
     transitions: ['blend', 'dissolve', 'radial', 'zoom'], transitionBeats: 8, feedback: 0.7, fbZoom: 1.005, fbRot: 0.001,
-    modes: { fog: 1, oil: 1, ink: 1, lava: 1, metamorph: 1, space: 1, biocyber: 1, river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1, prism: 1, cliprays: 1, clipmap: 1, clipedge: 1, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 1, hyper: 1, galaxy: 0.8 }
+    modes: { fog: 1, oil: 1, ink: 1, lava: 1, metamorph: 1, space: 1, biocyber: 1, river: 1, nebula: 1, rays: 1, aurora: 1, waves: 1, fields: 1, foil: 1, pulse: 1, shapes: 1, beams: 1, prism: 1, cliprays: 1, clipmap: 1, clipedge: 1, clipmelt: 1, cells: 1, fibers: 0.9, hopper: 1, hyper: 1, galaxy: 0.8, reef: 0.7 }
   },
 
   // Organismus: entwickelt sich selbst weiter (js/organism.js). Partybogen aus 7 Stationen, dazwischen stufenlos.
@@ -164,7 +164,7 @@ SV.theme = {
         a: ['#14002e', '#ff1e8c', '#00f0ff'], b: ['#001a2e', '#ffe600', '#ff2e6a'],
         speed: 1.45, flash: 0.9, pulseDecaySec: 0.16, sway: 0.1, kick: 1.0, burst: 0, trip: 0.75, dim: 1, sat: 1.25,
         feedback: 0.72, fbZoom: 1.012, fbRot: 0.002, tension: 1.0, chapterBars: [32, 96], growBars: [8, 16], parts: 0.8,
-        modes: { space: 1, biocyber: 1, fibers: 1, rays: 0.9, beams: 0.9, shapes: 0.8, pulse: 0.8, cells: 0.7, prism: 0.7, hopper: 0.6, hyper: 0.6, galaxy: 0.8 } },
+        modes: { space: 1, biocyber: 1, fibers: 1, rays: 0.9, beams: 0.9, shapes: 0.8, pulse: 0.8, cells: 0.7, prism: 0.7, hopper: 0.6, hyper: 0.6, galaxy: 0.8, reef: 0.7 } },
       { name: 'Rave', lifeKinds: { waves: 1, mitosis: 0.8 }, lifeRate: 16, lifeAmt: 0.55,
          sub: 'Hard Techno, DnB, Hardstyle', life: 'Ekstase', bpm: { center: 150 },
         a: ['#0a0018', '#ff0030', '#ffffff'], b: ['#120030', '#7d00ff', '#39ff14'],
@@ -224,7 +224,7 @@ SV.theme = {
       hard:   { name: 'Hart', hint: 'Techno, Industrial, Hard', hue: -10, satF: 1.1, speedF: 1.15, tripAdd: 0.1, kickF: 1.2, swayF: 0.6, fbAdd: 0.02,
                 modes: { biocyber: 1.6, space: 1.5, beams: 1.5, shapes: 1.4, pulse: 1.4, fibers: 1.2, lava: 0.4, fields: 0.4, foil: 0.5 } },
       atmo:   { name: 'Atmosphärisch', hint: 'Ambient, flächig, kaum Beat', hue: 30, satF: 0.85, speedF: 0.7, tripAdd: 0.05, kickF: 0.4, swayF: 1.6, fbAdd: 0.08, dimF: 0.9,
-                modes: { aurora: 1.7, nebula: 1.6, waves: 1.4, prism: 1.4, fog: 1.3, pulse: 0.2, shapes: 0.2, beams: 0.3, hopper: 0.3, hyper: 0.3, galaxy: 0.8 } },
+                modes: { aurora: 1.7, nebula: 1.6, waves: 1.4, prism: 1.4, fog: 1.3, pulse: 0.2, shapes: 0.2, beams: 0.3, hopper: 0.3, hyper: 0.3, galaxy: 0.8, reef: 0.7 } },
       intro:  { name: 'Introspektiv', hint: 'dunkel, hypnotisch, nach innen', hue: -140, satF: 0.7, speedF: 0.8, tripAdd: 0.15, kickF: 0.8, swayF: 1, fbAdd: 0.07, dimF: 0.8,
                 modes: { metamorph: 1.7, ink: 1.5, nebula: 1.4, fibers: 1.3, prism: 1.2, hopper: 0.3, lava: 0.4, foil: 0.4 } }
     },
@@ -236,7 +236,7 @@ SV.theme = {
       cells: ['fibers', 'lava', 'nebula', 'biocyber', 'metamorph'], fibers: ['biocyber', 'metamorph', 'rays'],
       prism: ['rays', 'aurora', 'metamorph'], rays: ['fog', 'space', 'beams'], aurora: ['fields'],
       fog: ['ink', 'fields'], oil: ['ink', 'foil', 'fields', 'lava'], ink: ['metamorph'], lava: ['fields', 'hopper'],
-      space: ['biocyber', 'beams', 'hyper', 'galaxy'], hyper: ['beams', 'hopper', 'pulse'], galaxy: ['nebula', 'cells'], biocyber: ['shapes'], waves: ['oil', 'foil'], hopper: ['pulse'],
+      space: ['biocyber', 'beams', 'hyper', 'galaxy'], hyper: ['beams', 'hopper', 'pulse'], galaxy: ['nebula', 'cells', 'reef'], reef: ['cells', 'lava', 'galaxy', 'metamorph'], biocyber: ['shapes'], waves: ['oil', 'foil'], hopper: ['pulse'],
       pulse: ['shapes', 'beams'], shapes: ['beams'],
       cliprays: ['prism', 'rays'], clipmap: ['fields', 'fog'], clipedge: ['biocyber', 'beams'], clipmelt: ['oil', 'ink']
     },
