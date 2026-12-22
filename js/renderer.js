@@ -135,6 +135,9 @@ window.SV = window.SV || {};
       this.bgK = 0;
       this.evo = null;
       this.hop = null;
+      this.reef = null;
+      this.solid = Object.fromEntries(SV.MODES.map(m => [m.id, !!m.solid]));
+      this.solidK = 0;               // weicher Anteil: Nachleuchten und Sog bei 3D-Modi zuruecknehmen
       this.trailBuf = new Float32Array(30).fill(1);
       this.scale = SV.theme.render.startScale || 0.75;
       this.ftAvg = 1 / 60;
@@ -153,7 +156,8 @@ window.SV = window.SV || {};
         'uArousal', 'uBright', 'uC0', 'uC1', 'uC2', 'uSpec',
         'uSway', 'uKick', 'uBurst', 'uTrip', 'uBurstSeed', 'uBurstPos', 'uRole', 'uProg', 'uTrans', 'uTSeed',
         'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uShape',
-        'uEvoF', 'uEvoP', 'uEvoZ', 'uGrow', 'uGrowA', 'uGrowR', 'uGrowK', 'uChar', 'uTrail', 'uLand', 'uScroll'];
+        'uEvoF', 'uEvoP', 'uEvoZ', 'uGrow', 'uGrowA', 'uGrowR', 'uGrowK', 'uChar', 'uTrail', 'uLand', 'uScroll',
+        'uRPos', 'uRUp', 'uRRight', 'uRMat', 'uRDir', 'uRCol', 'uRCam', 'uRGlow'];
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
@@ -238,6 +242,8 @@ window.SV = window.SV || {};
       const R = this.R, L = this.L;
       const sp = s.styleP || SV.theme.styleNeutral;
 
+      const raw = f;   // ungeglaettet, fuer die Lichtregie des Riffs
+
       // Beat-Ereignisse
       const strobe = s.strobe || { active: false };
       if (this.lastBeat === null) this.lastBeat = f.beatCount;
@@ -246,7 +252,7 @@ window.SV = window.SV || {};
         this.lastBeat = f.beatCount;
         this.pulseRaw = 1;
         const every = sp.flashEvery || 1;
-        if (!strobe.active && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
+        if (!strobe.active && !this.solid[this.cur] && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
         // kleine Explosion bei hartem Bass, je nach Stil haeufiger (nur mit flags.bursts)
         const motion = s.motion == null ? 1 : s.motion;
         const chance = (sp.burst || 0) * motion * (0.3 + 0.7 * (f.level || 0)) * (0.3 + 0.7 * (s.reactivity == null ? 0.3 : s.reactivity));
@@ -373,11 +379,20 @@ window.SV = window.SV || {};
         if (this.transType === 5 && this.gr) this.fade = Math.min(1, Math.max(0, this.gr.t / (this.gr.T * 1.15)));
       }
 
+      // Riff: Lebenslauf der Gebilde und Lichtregie, vom erkannten Beat gesteuert
+      if (this.cur === 'reef' || (this.prev === 'reef' && this.fade < 1)) {
+        if (!this.reef) this.reef = new SV.Reef();
+        this.reef.update(raw, { dt, now, idle, sp, react: this.react, pal: this.pal, gov: this.gov, strobe: strobe.active, speed: (s.speed || 1) * (sp.speed || 1),
+          grow: this.gr ? { n: this.gr.n, g: this.gr.g } : null, zoom: this.evo.zoom, rot: this.evo.rot });
+      }
+      this.solidK += ((this.solid[this.cur] ? 1 : 0) - this.solidK) * (1 - Math.exp(-dt / 0.6));
+
       // Feedback: Spuren, Sog, Farbdrift. Kick zieht den Sog kurz an.
       const motion = s.motion == null ? 1 : s.motion;
       const fbOn = SV.flags.feedback !== false;
-      const fb = fbOn ? Math.min(0.97, (sp.feedback || 0) + this.trip * 0.12) : 0;
-      const zoom = 1 + ((sp.fbZoom || 1) - 1 + this.pulse * (sp.kick || 0) * 0.02 * motion) * dt * 60;
+      const SK = this.solidK;
+      const fb = fbOn ? Math.min(0.97, (sp.feedback || 0) + this.trip * 0.12) * (1 - 0.75 * SK) : 0;
+      const zoom = 1 + ((sp.fbZoom || 1) - 1 + this.pulse * (sp.kick || 0) * 0.02 * motion) * dt * 60 * (1 - SK);
       const rotA = ((sp.fbRot || 0) + this.trip * 0.004) * dt * 60 * (s.speed || 1);
       const hueA = this.trip * 0.035 * dt * 60;
 
@@ -389,7 +404,8 @@ window.SV = window.SV || {};
       // interne Aufloesung: weiche Bilder brauchen keine volle Pixelzahl, hochskaliert wird linear
       const Q = SV.theme.render.quality || {};
       const maxPx = Q[s.quality] || SV.theme.render.maxRenderPixels || 1280 * 720;
-      let sc = this.scale * Math.min(1, Math.sqrt(maxPx / (CW * CH)));
+      const capPx = this.solid[this.cur] || (this.fade < 1 && this.solid[this.prev]) ? Math.min(maxPx, SV.theme.reef.maxPixels) : maxPx;   // Raymarching ist teuer
+      let sc = this.scale * Math.min(1, Math.sqrt(capPx / (CW * CH)));
       const W = Math.max(16, Math.round(CW * sc)), H = Math.max(16, Math.round(CH * sc));
       this.iw = W;
       this.ih = H;
@@ -984,6 +1000,7 @@ window.SV = window.SV || {};
       gl.useProgram(pr.p);
       this._quad(pr);
       const u = pr.u;
+      const solid = this.solid[modeId];
       gl.uniform2f(u.uRes, this.iw, this.ih);
       gl.uniform1f(u.uTime, this.t);
       gl.uniform1f(u.uBass, f.bass || 0);
@@ -995,10 +1012,10 @@ window.SV = window.SV || {};
       gl.uniform1f(u.uFlash, flashAmt);
       gl.uniform1f(u.uPhase, f.beatPhase || 0);
       gl.uniform1f(u.uBeat, f.beatCount || 0);
-      gl.uniform1f(u.uSway, (sp.sway || 0) * motion);
-      gl.uniform1f(u.uKick, (sp.kick || 0) * motion * (0.3 + 0.7 * this.react));
+      gl.uniform1f(u.uSway, solid ? 0 : (sp.sway || 0) * motion);
+      gl.uniform1f(u.uKick, solid ? 0 : (sp.kick || 0) * motion * (0.3 + 0.7 * this.react));
       gl.uniform1f(u.uBurst, this.burst);
-      gl.uniform1f(u.uTrip, this.trip);
+      gl.uniform1f(u.uTrip, solid ? this.trip * SV.theme.reef.trip : this.trip);
       gl.uniform1f(u.uBurstSeed, this.burstSeed);
       gl.uniform2f(u.uBurstPos, this.burstPos[0], this.burstPos[1]);
       gl.uniform1f(u.uRole, role);
@@ -1019,16 +1036,17 @@ window.SV = window.SV || {};
         if (GR) {
           const GT = SV.theme.organism.growth;
           gl.uniform4f(u.uGrow, GR.g, GR.dis, GR.x, GR.y);
-          gl.uniform4f(u.uGrowR, GR.R, GT.refract, GT.outsideLife, GT.edge);
-          gl.uniform4f(u.uGrowK, GT.zoom[0], GT.zoom[1], GT.folds, GR.seed + Math.min(0.99, GT.outside));
+          gl.uniform4f(u.uGrowR, GR.R, solid ? 0 : GT.refract, GT.outsideLife, GT.edge);
+          gl.uniform4f(u.uGrowK, solid ? 1 : GT.zoom[0], solid ? 1 : GT.zoom[1], solid ? 0 : GT.folds, GR.seed + Math.min(0.99, GT.outside));
         }
       }
       if (u.uEvoZ) {
         const e = this.evo;
         gl.uniform3f(u.uEvoF, e.a, e.b, e.k * e.k * (3 - 2 * e.k));
         gl.uniform2f(u.uEvoP, e.sa, e.sb);
-        gl.uniform4f(u.uEvoZ, e.zoom, e.rot, e.breath, e.amt);
+        gl.uniform4f(u.uEvoZ, e.zoom, e.rot, e.breath, solid ? 0 : e.amt);
       }
+      if (u.uRPos && this.reef) this.reef.apply(gl, u);
       if (u.uChar && this.hop) {
         const h = this.hop;
         gl.uniform4f(u.uChar, h.x, h.y, h.squash, h.spin);
