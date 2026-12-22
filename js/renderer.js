@@ -78,7 +78,7 @@ window.SV = window.SV || {};
       this.programs = {};
       for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
-        'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLC1', 'uLC2',
+        'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLifeOne', 'uLC1', 'uLC2',
         'uBangP', 'uBangSeed', 'uBangK2', 'uBangC', 'uBangV', 'uBangW']);
       this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
       this.bang = null;
@@ -337,11 +337,17 @@ window.SV = window.SV || {};
         const asp1 = this.canvas.width / Math.max(1, this.canvas.height);
         if (!this.gr || G.n !== this.gr.n) {
           this.grOld = this.gr ? Object.assign({}, this.gr) : null; this.grOldT = 0;
-          this.gr = { n: G.n, g: G.g, dis: G.dis, ux: G.x, uy: G.y, x: (G.x - 0.5) * asp1, y: G.y - 0.5, amt: G.amt, seed: Math.floor(Math.random() * 40) };
+          const GT0 = SV.theme.organism.growth;
+          this.gr = { n: G.n, g: G.g, dis: G.dis, ux: G.x, uy: G.y, x: (G.x - 0.5) * asp1, y: G.y - 0.5, amt: G.amt, seed: Math.floor(Math.random() * 40),
+            t: 0, T: G.T || 15, R: GT0.reveal[0] };
         } else {
           const k = 1 - Math.exp(-dt / 0.8);
           this.gr.g += (G.g - this.gr.g) * k; this.gr.dis += (G.dis - this.gr.dis) * k; this.gr.amt += (G.amt - this.gr.amt) * k;
         }
+        // Pfuetze: eigene Uhr, damit die Ausbreitung nie springt; beschleunigt bis ueber den Bildrand
+        const GT1 = SV.theme.organism.growth;
+        this.gr.t += dt;
+        this.gr.R = GT1.reveal[0] + (GT1.reveal[1] - GT1.reveal[0]) * Math.pow(Math.min(1.2, this.gr.t / this.gr.T), GT1.ease);
         if (this.grOld && (this.grOldT += dt) > 15) this.grOld = null;
       } else { this.gr = null; this.grOld = null; }
       const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
@@ -352,12 +358,13 @@ window.SV = window.SV || {};
         this.cur = mode;
         this.fade = 0;
         const types = sp.transitions || R.transitions;
-        this.transType = TRANS[types[Math.floor(Math.random() * types.length)]] || 0;
+        this.transType = this.gr ? 0 : TRANS[types[Math.floor(Math.random() * types.length)]] || 0;   // im Organismus traegt die Pfuetze den Wechsel
         this.transSeed = Math.random() * 50;
         // Ursprung des Verwachsens: Zentrum des Urknalls oder eine zufaellige Stelle
         this.burstPos = this.bang ? [this.bang.px, this.bang.py] : this.gr ? [this.gr.x, this.gr.y] : [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.6];
         // Dauer: Regler "Uebergangstempo" und, je nach Zufall, mal kuerzer, mal laenger
         this.durF = jitter(chaos) / Math.max(0.1, s.transSpeed || 1);
+        if (this.gr) this.durF = 0.25;   // Organismus: das alte Bild versickert rasch, die Pfuetze uebernimmt
       }
       if (this.fade < 1) {
         const beatBased = sp.transitionBeats && !idle && (f.bpmConf > 0.3 || f.bpmLocked);
@@ -418,7 +425,9 @@ window.SV = window.SV || {};
       gl.uniform1i(pr.u.uScene, 0);
       gl.uniform1i(pr.u.uHist, 1);
       gl.uniform2f(pr.u.uRes, W, H);
-      gl.uniform1f(pr.u.uFb, Math.pow(fb, dt * 60));
+      // neues Kapitel im Organismus: die Spuren des alten Bildes laufen in den ersten Sekunden ab, die Pfuetze beginnt auf dunklem Grund
+      const drain = this.gr && this.gr.t < 2.5 ? 0.9 : 1;
+      gl.uniform1f(pr.u.uFb, Math.pow(fb * drain, dt * 60));
       gl.uniform1f(pr.u.uZoom, zoom);
       gl.uniform1f(pr.u.uRot, rotA);
       gl.uniform1f(pr.u.uHue, hueA);
@@ -436,6 +445,7 @@ window.SV = window.SV || {};
         gl.uniform2f(pr.u.uLPx, 1.5 / lg.w, 1.5 / lg.h);
         gl.uniform1f(pr.u.uLifePulse, this.pulse);
         gl.uniform1f(pr.u.uLifeRefr, (s.life && s.life.refract) || 0.05);
+        gl.uniform1f(pr.u.uLifeOne, this.gr ? SV.theme.organism.growth.outsideLife : 0);
         gl.uniform3fv(pr.u.uLC1, this.pal[1]);
         gl.uniform3fv(pr.u.uLC2, this.pal[2]);
       }
@@ -613,7 +623,7 @@ window.SV = window.SV || {};
       else gl.uniform4f(pr.u.uBang, 0, 0, 0, 0);
       gl.uniform1f(pr.u.uBangK, B ? B.kind : 0);
       const GRL = this.gr, GTL = SV.theme.organism.growth;
-      if (GRL) gl.uniform4f(pr.u.uGrowL, GRL.ux, GRL.uy, GTL.reveal[0] + (GTL.reveal[1] - GTL.reveal[0]) * Math.pow(GRL.g, GTL.ease), GRL.amt);
+      if (GRL) gl.uniform4f(pr.u.uGrowL, GRL.ux, GRL.uy, GRL.R, GRL.amt);
       else gl.uniform4f(pr.u.uGrowL, 0, 0, 0, 0);
       const seedBuf = new Float32Array(16);
       for (let n = 0; n < steps; n++) {
@@ -731,11 +741,13 @@ window.SV = window.SV || {};
       // Am Bildrand dreht sie sanft zur Mitte. Partikel entstehen an ihrer Spitze und ziehen mit ihr.
       if (!this.path) this.path = { x: 0, y: 0, a: Math.random() * 6.283, w: 0 };
       const pa = this.path;
-      const halfW = asp * 0.5 * 0.85, halfH = 0.4;
+      // im Organismus bleibt die Bahn in der Pfuetze: Partikel entstehen aus dem Stoff, nicht als eigene Ebene darueber
+      const GP = this.gr, cx = GP ? GP.x : 0, cy = GP ? GP.y : 0, lim = GP ? Math.max(0.12, Math.min(1, GP.R * 0.5 / 0.4)) : 1;
+      const halfW = asp * 0.5 * 0.85 * lim, halfH = 0.4 * lim;
       pa.w += -pa.w * dt / 2.5 + (0.5 + chaos) * Math.sqrt(dt) * gauss() * 0.6;
-      const edge = Math.max(Math.abs(pa.x) / halfW, Math.abs(pa.y) / halfH);
+      const edge = Math.max(Math.abs(pa.x - cx) / halfW, Math.abs(pa.y - cy) / halfH);
       if (edge > 0.65) {
-        let da = Math.atan2(-pa.y, -pa.x) - pa.a;
+        let da = Math.atan2(cy - pa.y, cx - pa.x) - pa.a;
         da = Math.atan2(Math.sin(da), Math.cos(da));
         pa.w += da * (edge - 0.65) * 5 * dt;
       }
@@ -994,12 +1006,12 @@ window.SV = window.SV || {};
       if (u.uBeatT) gl.uniform1f(u.uBeatT, this.beatT);
       if (u.uShape) gl.uniform3f(u.uShape, this.shape.a, this.shape.b, this.shape.k);
       if (u.uGrowA) {
-        const GR = role < 0.5 && !solo && this.grOld ? this.grOld : this.gr;
+        const GR = this.gr;   // altes und neues Bild in derselben Pfuetze: das Alte verschwindet mit dem trockenen Grund
         gl.uniform1f(u.uGrowA, GR ? GR.amt : 0);
         if (GR) {
           const GT = SV.theme.organism.growth;
           gl.uniform4f(u.uGrow, GR.g, GR.dis, GR.x, GR.y);
-          gl.uniform4f(u.uGrowR, GT.reveal[0], GT.reveal[1], GT.ease, GT.edge);
+          gl.uniform4f(u.uGrowR, GR.R, GT.refract, GT.outsideLife, GT.edge);
           gl.uniform4f(u.uGrowK, GT.zoom[0], GT.zoom[1], GT.folds, GR.seed + Math.min(0.99, GT.outside));
         }
       }

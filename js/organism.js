@@ -326,7 +326,8 @@ window.SV = window.SV || {};
     /* Punkt an der Wachstumskante (uv), passend zum belebten Gebiet im Renderer */
     _frontier(u) {
       const G = this.O.growth, o = this.origin || [0.5, 0.5];
-      const R = G.reveal[0] + (G.reveal[1] - G.reveal[0]) * Math.pow(clamp(u, 0, 1), G.ease);
+      const sec = this.ch ? (this.bc - this.ch.start) / Math.max(0.5, this.bps) : 0;
+      const R = Math.min(1.2, G.reveal[0] + (G.reveal[1] - G.reveal[0]) * Math.pow(Math.min(1.2, sec / ((this.ch && this.ch.spread) || 15)), G.ease));
       const a = this.r() * 6.2832, d = R * (0.75 + 0.2 * this.r());
       return [o[0] + Math.cos(a) * d / 1.7, o[1] + Math.sin(a) * d];
     }
@@ -375,7 +376,8 @@ window.SV = window.SV || {};
         amp: prof.tension * (0.6 + 0.4 * this.r()),
         grow: Math.max(4, grow),
         bang: this.r() < this.O.bang[clamp(Math.round(this.phase || 0), 0, 6)],
-        dis: this.O.growth.dissolve + (this.r() - 0.5) * 2 * this.O.growth.dissolveVar
+        dis: this.O.growth.dissolve + (this.r() - 0.5) * 2 * this.O.growth.dissolveVar,
+        spread: this._range(this.O.growth.spreadSec)
       };
       if (next && next !== prev) {
         this.hist.unshift(prev);
@@ -470,11 +472,13 @@ window.SV = window.SV || {};
         const age = this.bc - ch.start;
         if (this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
         else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { if (this.r() < 0.6) this._bang(); mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
-        else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, [this.r(), this.r()], this.newest); }
+        else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, this._frontier(u), this.newest); }
         else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? 'Urknall' : ''); }
         // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
         // neue Keime an der Wachstumskante: das Gebiet dehnt sich sichtbar aus
-        if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1, this._frontier(u), this.r() < 0.8 ? this.newest : 1 - this.newest);
+        const spreading = (this.bc - this.ch.start) / Math.max(0.5, this.bps) < (this.ch.spread || 15) * 1.1;
+        if (spreading && this.bc % 2 === 0) this._seed(2, this._frontier(u), this.newest);   // das Leben laeuft mit dem Wasser mit
+        else if ((this.bc / 4) % O.life.seedBars === 0 && this.r() < 0.7) this._seed(1, this._frontier(u), this.r() < 0.8 ? this.newest : 1 - this.newest);
       } else if (down && this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
       this.bloom *= Math.exp(-dt * this.bps / 8);       // Aufbluehen klingt ueber ~2 Takte ab
       this.bangEnv *= Math.exp(-dt / 1.2);
@@ -549,7 +553,8 @@ window.SV = window.SV || {};
       const gw = (SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth)) * uu;
       const dis = !this.ch.bang && !s.orgHold && gw > 0 ? clamp((uu - this.ch.dis) / (1 - this.ch.dis), 0, 1) : 0;
       const o = this.origin || [0.5, 0.5];
-      view.grow = { g: uu, dis, x: o[0], y: o[1], n: this.ch.n, amt: SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth) };
+      if (SV.flags.growth !== false && (s.orgGrowth == null ? 0.8 : s.orgGrowth) > 0) view.evolve = Math.min(s.evolve == null ? 0.6 : s.evolve, O.growth.evolveMax);
+      view.grow = { T: this.ch.spread || 15, g: uu, dis, x: o[0], y: o[1], n: this.ch.n, amt: SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth) };
       view.life = {
         amt: layer > 0 ? clamp(layer * prof.lifeAmt * (1 + 0.25 * this.bloom), 0, 1) : 0,
         // Lebenszyklus: unter Spannung wuchert es (mehr Nahrung), nach der Aufloesung stirbt es teilweise ab und keimt neu
