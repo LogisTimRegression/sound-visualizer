@@ -248,12 +248,18 @@ SV.theme = {
     // Fortschritt je Kapitel: alles waechst von einem Keim aus, wird groesser und verzweigter, und am Ende
     // raeumt ein Urknall oder eine Aufloesung das Bild leer, damit das naechste Kapitel wieder klein anfaengt
     growth: {
-      reveal: [0.16, 1.55],  // Radius des belebten Gebiets am Kapitelanfang und -ende (Bildhoehen)
-      ease: 1.5,             // Ausbreitung beschleunigt (hoeher = laenger klein, dann schneller)
+      // Pfuetze: das belebte Gebiet laeuft wie ausgegossenes Wasser vom Keim aus, fuellt zuerst die Senken eines
+      // unsichtbaren Bodens, findet Wege, verbindet sich, und wird dabei immer schneller, bis es aus dem Bild ist
+      spreadSec: [10, 24],   // Sekunden, bis das ganze Bild bedeckt ist (pro Kapitel zufaellig)
+      reveal: [0.04, 2.4],   // Radius beim Ausgiessen und am Ende der Ausbreitung (Bildhoehen, inkl. Randzugabe)
+      ease: 1.35,            // Ausbreitung beschleunigt (hoeher = laenger klein, dann schneller)
       outside: 0.1,          // Helligkeit ausserhalb des belebten Gebiets
       folds: 6,              // so viele Verzweigungsstufen (Spiegelungen) kommen im Lauf eines Kapitels dazu
       zoom: [1.35, 0.7],     // am Anfang nah und einfach, am Ende weit und vielteilig
-      edge: 0.3,             // Leuchten der Wachstumskante (bewusst schwach, damit kein Ring entsteht)
+      edge: 0.25,            // Lichtkante der Wasserlinie (konstant, kein Pulsieren)
+      refract: 0.035,        // Brechung an der Wasserlinie
+      outsideLife: 0.55,     // Helligkeit des Bildes zwischen den Lebewesen (1 = gleich hell, Bild und Lebewesen als ein Stoff)
+      evolveMax: 0.3,        // Wandel-Ebene im Organismus gedaempft, damit nicht mehrere Verformungen uebereinander liegen
       dissolve: 0.86,        // ab diesem Kapitelanteil loest sich das Bild auf (wenn kein Urknall kommt)
       dissolveVar: 0.06      // Bandbreite dafuer
     },

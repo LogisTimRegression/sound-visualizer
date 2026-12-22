@@ -53,7 +53,7 @@ uniform vec2 uEvoP;     // Wandel: Zufallswert je Form (Faltungszahl, Drehsinn, 
 uniform vec4 uEvoZ;     // Wandel: Groesse, Drehung, Pulsieren, Staerke
 uniform float uGrowA;   // Fortschritt (Organismus): Staerke, 0 = aus
 uniform vec4 uGrow;     // Fortschritt: Kapitelanteil, Aufloesung, Keim x, y
-uniform vec4 uGrowR;    // Radius Anfang, Ende, Beschleunigung, Kantenleuchten
+uniform vec4 uGrowR;    // Pfuetze: aktueller Radius, Brechung an der Wasserlinie, Helligkeit zwischen Lebewesen, Lichtkante
 uniform vec4 uGrowK;    // Zoom Anfang, Ende, Verzweigungsstufen, Zufallswert (ganzzahlig) + Helligkeit aussen
 
 // x*x statt pow(x, 2.0): pow ist fuer negative Basis undefiniert (je nach GPU NaN = schwarze Pixel)
@@ -177,22 +177,31 @@ void main(){
     vec2 qb = vec2(cos(a2), sin(a2)) * gr;
     p = uGrow.zw + mix(qa, qb, fk);
   }
-  vec2 uv = p * uRes.y / uRes + 0.5;
-  vec3 col = max(scene(uv, p), vec3(0.0));
-  // Fortschritt: belebtes Gebiet waechst vom Keim aus (beschleunigend), am Ende fressen sich Loecher hinein
+  // Pfuetze: Wasser laeuft vom Keim aus ueber einen unsichtbaren, unebenen Boden. Es fuellt zuerst die Senken,
+  // schiebt Zungen vor, die sich verbinden. Der Boden steht still, nur das Wasser steigt: keine Pulsation.
+  float pud = 1.0, wl = 0.0;
   if (uGrowA > 0.001) {
     vec2 d = p0 - uGrow.zw;
-    float R = mix(uGrowR.x, uGrowR.y, pow(uGrow.x, uGrowR.z));
-    float nz = fbm(d * 2.4 + gSeed);
-    float rr = length(d) * (0.78 + 0.44 * nz);
-    float m = smoothstep(R, R - 0.2, rr);
+    vec2 w = vec2(fbm(d * 2.6 + gSeed), fbm(d * 2.6 + gSeed + 7.3));
+    float ground = fbm(d * 1.7 + w * 0.9 + gSeed * 0.37);
+    float rr = length(d) * (0.55 + 0.9 * ground);
+    float R = uGrowR.x;
+    pud = smoothstep(R + 0.012, R - 0.012, rr);
+    wl = exp(-sq((rr - R) * 70.0));                       // Wasserlinie
+    vec2 nrm = normalize(d + 1e-4);
+    p -= nrm * uGrowR.y * smoothstep(R + 0.03, R - 0.08, rr) * smoothstep(R - 0.25, R - 0.02, rr) * uGrowA;   // Meniskus bricht das Bild
+  }
+  vec2 uv = p * uRes.y / uRes + 0.5;
+  vec3 col = max(scene(uv, p), vec3(0.0));
+  // Pfuetze: trocken ist dunkel, nass zeigt das Bild; Aufloesung frisst am Kapitelende Loecher hinein
+  if (uGrowA > 0.001) {
     float th = uGrow.y * 1.3 - 0.12;
     float n2 = fbm(p0 * 3.1 + gSeed * 1.7);
-    m *= smoothstep(th - 0.05, th + 0.07, n2);
+    float m = pud * smoothstep(th - 0.05, th + 0.07, n2);
     float outside = fract(uGrowK.w);
     col *= mix(1.0, mix(outside, 1.0, m), uGrowA);
-    col += uC2 * uGrowR.w * exp(-sq((rr - R + 0.08) * 13.0)) * uGrowA * (1.0 - uGrow.y) * (0.7 + 0.3 * sin(uTime * 2.0 + nz * 9.0));
-    col += mix(uC1, vec3(1.0), 0.3) * exp(-sq((n2 - th) * 28.0)) * step(0.001, uGrow.y) * 0.5 * uGrowA * (rr < R ? 1.0 : 0.0);
+    col += (col * 0.8 + 0.06) * uGrowR.w * wl * uGrowA * (1.0 - uGrow.y);    // ruhige Lichtkante, Farbe aus dem Bild selbst
+    col += col * 0.6 * exp(-sq((n2 - th) * 28.0)) * step(0.001, uGrow.y) * uGrowA * pud;
   }
   if (uTrip > 0.01) {
     col = mix(col, hueRot(col, uTime * 0.6 + length(p0) * 4.0 * uTrip), uTrip * 0.85);
@@ -371,7 +380,7 @@ uniform vec4 uPT[16];  // Form (0 Wolke, 1 Ring, 2 Spirale, 3 Faecher, 4 Strom),
 uniform float uPN;
 uniform sampler2D uLife;  // Lebensebene (dekodiert): r = Lebewesen-Dichte
 uniform vec2 uLPx;        // ein Gitterpunkt der Lebensebene in uv
-uniform float uLifeAmt, uLifePulse, uLifeRefr;
+uniform float uLifeAmt, uLifePulse, uLifeRefr, uLifeOne;   // uLifeOne: Helligkeit zwischen Lebewesen (0 = aus)
 uniform vec3 uLC1, uLC2;
 uniform vec4 uBangP;      // Urknall: x, y (Bildkoordinaten), Sekunden seit dem Knall, aktiv
 uniform float uBangSeed, uBangK2;
@@ -409,13 +418,17 @@ void main(){
     float body = smoothstep(0.22, 0.6, v);
     float edge = clamp(length(g) * 3.0, 0.0, 1.0);
     float kB = L.g / (L.r + L.g + 1e-3);
+    // Ein Stoff: die Lebewesen bestehen aus dem Bild der Gattung (vergroessert, verdichtet, leicht eingefaerbt),
+    // dazwischen ist dasselbe Bild nur gedaempft. Keine eigene Ebene mit eigener Farbe, kein Pulsieren.
     vec3 skin = mix(uLC1, uLC2, kB);
-    vec3 rimC = mix(mix(uLC2, vec3(1.0), 0.35), mix(uLC1, vec3(1.0), 0.45), kB);
-    float beat = 0.7 + 0.6 * uLifePulse;
+    vec3 own = sc * 1.7 + 0.04;
+    vec3 mat = mix(own, own * (0.6 + 0.8 * skin), 0.35);
+    vec3 rimC = mix(own * 1.4 + 0.05, mix(skin, vec3(1.0), 0.4), 0.3);
+    float beat = 0.95 + 0.1 * uLifePulse;
     float a = clamp(uLifeAmt * 1.4, 0.0, 1.0);
-    sc = mix(sc, sc * 1.5 + skin * 0.3, body * a);
-    sc = max(sc, skin * body * 0.85 * a * beat);
-    sc += rimC * edge * 0.9 * a * beat;
+    float gap = mix(1.0, uLifeOne, a * smoothstep(0.05, 0.0, v) * step(0.001, uLifeOne));
+    sc = mix(sc * gap, mat, body * a);
+    sc += rimC * edge * 0.7 * a * beat;
     sc += mix(vec3(1.0, 0.95, 0.85), uLC2, 0.3) * L.b * 0.9 * a;          // Fusion / Gluehen
   } else sc = texture2D(uScene, uv).rgb;
   // Urknall in voller Aufloesung: Feuerball mit ausgefranster Front, Hitzeflimmern, hunderte Funken mit
