@@ -263,6 +263,8 @@ SV.theme = {
       dissolve: 0.86,        // ab diesem Kapitelanteil loest sich das Bild auf (wenn kein Urknall kommt)
       dissolveVar: 0.06      // Bandbreite dafuer
     },
+    // Ereignisse am Kapitelende (statt immer nur Urknall): Gewichte, nie zweimal dasselbe hintereinander
+    events: { bang: 1, implode: 0.8, rift: 0.7, flood: 0.7 },
     bangLook: {
       dur: [2.4, 4.6],       // Sekunden, bis die Front den Bildrand erreicht
       ease: [1.7, 2.8],      // Beschleunigung (Exponent; hoeher = zaeherer Start, wilderes Ende)

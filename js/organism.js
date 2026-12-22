@@ -400,8 +400,21 @@ window.SV = window.SV || {};
       this.bloom = 1;
       this.seedAt = this.bc + 2;
       this.bangPending = true;
-      this.bangKind = (this.bangKind + 1 + Math.floor(this.r() * 4)) % 5;   // nie zweimal dieselbe Form hintereinander
-      this._log('Urknall: ' + ['Ring', 'Blume', 'drei Herde', 'Wischer', 'Zerfall'][this.bangKind]);
+      // Art des Ereignisses: Urknall (5 Formen), Kollaps, Riss oder Flutwelle; nie zweimal dieselbe Art hintereinander
+      const EV = this.O.events || { bang: 1 };
+      const ids = Object.keys(EV).filter(id => id !== this.lastEvent);
+      let re = this.r() * ids.reduce((a, id) => a + EV[id], 0), ev = ids[0];
+      for (const id of ids) { re -= EV[id]; if (re <= 0) { ev = id; break; } }
+      this.lastEvent = ev;
+      if (ev === 'bang') {
+        this.bangForm = ((this.bangForm || 0) + 1 + Math.floor(this.r() * 4)) % 5;   // nie zweimal dieselbe Form hintereinander
+        this.bangKind = this.bangForm;
+        this._log('Urknall: ' + ['Ring', 'Blume', 'drei Herde', 'Wischer', 'Zerfall'][this.bangForm]);
+      } else {
+        this.bangKind = { implode: 5, rift: 6, flood: 7 }[ev] + Math.floor(this.r() * 99) / 100;   // Nachkomma: Richtung
+        if (ev === 'implode') this.bangPos = [0.5 + (this.r() - 0.5) * 0.2, 0.5 + (this.r() - 0.5) * 0.2];
+        this._log({ implode: 'Kollaps', rift: 'Riss', flood: 'Flutwelle' }[ev]);
+      }
     }
 
     _schedulePointe(s, now) {
@@ -473,7 +486,7 @@ window.SV = window.SV || {};
         if (this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
         else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { if (this.r() < 0.6) this._bang(); mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
         else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, this._frontier(u), this.newest); }
-        else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? 'Urknall' : ''); }
+        else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? { bang: 'Urknall', implode: 'Kollaps', rift: 'Riss', flood: 'Flutwelle' }[this.lastEvent] : ''); }
         // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
         // neue Keime an der Wachstumskante: das Gebiet dehnt sich sichtbar aus
         const spreading = (this.bc - this.ch.start) / Math.max(0.5, this.bps) < (this.ch.spread || 15) * 1.1;
