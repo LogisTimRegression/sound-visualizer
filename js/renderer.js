@@ -99,7 +99,7 @@ window.SV = window.SV || {};
       this.lifeFK = null;
       this.presentProg = this._rawProgram(SV.PRESENT_SHADER, ['uTex', 'uRes', 'uIntensity', 'uStrobe', 'uMaxLum', 'uStrobeCol', 'uRain', 'uRainT',
         'uBg', 'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2',
-        'uLevel', 'uBass', 'uPulse', 'uTrip']);
+        'uLevel', 'uBass', 'uPulse', 'uTrip', 'uEdge']);
       this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
       // Organismus als ein Koerper (body.js); null = Geraet kann es nicht, dann bisheriger Weg
       this.body = null;                // entsteht erst, wenn der Organismus laeuft (_needBody)
@@ -150,6 +150,10 @@ window.SV = window.SV || {};
       this.solidK = 0;               // weicher Anteil: Nachleuchten und Sog bei 3D-Modi zuruecknehmen
       this.trailBuf = new Float32Array(30).fill(1);
       this.scale = SV.theme.render.startScale || 0.75;
+      this.cls = 0;                    // 0 = weiche Bilder, 1 = 3D-Modi: jede Klasse regelt ihre Aufloesung selbst
+      this.scales = [this.scale, SV.theme.reef.startScale];
+      this.heldFor = 0;
+      this.helds = 0;                  // jedes Mal laenger bis zum naechsten Versuch
       this.ftAvg = 1 / 60;
       this.adaptT = 0;
       this.goodFor = 0;
@@ -485,12 +489,16 @@ window.SV = window.SV || {};
       const gl = this.gl;
       this._clipFrame(s, f, dt);
       const CW = this.canvas.width, CH = this.canvas.height;
+      const cls = this.solid[this.cur] || (this.fade < 1 && this.solid[this.prev]) ? 1 : 0;
+      if (cls !== this.cls) { this.scales[this.cls] = this.scale; this.scale = this.scales[cls]; this.cls = cls; this.badFor = this.goodFor = 0; this.hunt = null; }
       this._adapt(dt);
       // interne Aufloesung: weiche Bilder brauchen keine volle Pixelzahl, hochskaliert wird linear
       const Q = SV.theme.render.quality || {};
       const maxPx = Q[s.quality] || SV.theme.render.maxRenderPixels || 1280 * 720;
-      const capPx = this.solid[this.cur] || (this.fade < 1 && this.solid[this.prev]) ? Math.min(maxPx, SV.theme.reef.maxPixels) : maxPx;   // Raymarching ist teuer
-      let sc = this.scale * Math.min(1, Math.sqrt(capPx / (CW * CH)));
+      const capPx = cls ? Math.min(maxPx, SV.theme.reef.maxPixels) : maxPx;   // Raymarching ist teuer
+      const fit = Math.sqrt(capPx / (CW * CH));   // die Stufe gilt dem Pixelbudget: kleine Leinwaende (Vorschau) bleiben scharf
+      const sc = Math.min(1, this.scale * fit);
+      this.effScale = 1 / fit;
       const W = Math.max(16, Math.round(CW * sc)), H = Math.max(16, Math.round(CH * sc));
       this.iw = W;
       this.ih = H;
@@ -571,6 +579,7 @@ window.SV = window.SV || {};
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.tex);
       gl.uniform1i(pr.u.uTex, 0);
       gl.uniform2f(pr.u.uRes, CW, CH);
+      gl.uniform3f(pr.u.uEdge, 1 / W, 1 / H, SV.flags.smoothEdges === false ? 0 : SK);
       // Stil-Abdunklung weich nachziehen (Stilwechsel ohne Helligkeitssprung)
       this.dim += ((sp.dim || 1) - this.dim) * (1 - Math.exp(-dt / 1.5));
       gl.uniform1f(pr.u.uIntensity, (s.intensity == null ? 1 : s.intensity) * this.black * this.dim);
@@ -1066,16 +1075,37 @@ window.SV = window.SV || {};
       this.adaptT += dt;
       if (this.adaptT < 0.5) return;
       this.adaptT = 0;
-      // selten und in kleinen Schritten, damit kein sichtbarer Sprung entsteht
-      if (this.ftAvg > 1 / 48) {
+      const RF = SV.theme.reef, solid = this.cls === 1;
+      const min = solid ? RF.minScale : 0.3, slow = 1 / (solid ? RF.minFps : 48);
+      // Drosselt das Geraet selbst (Stromsparmodus: 30 Bilder/s), bringt weniger Aufloesung nichts: dieses Tempo hinnehmen
+      if (this.heldFor > 0) {
+        this.heldFor -= 0.5;
+        if (this.ftAvg < this.held * 1.15) { this.badFor = 0; return; }
+        this.heldFor = 0;
+      }
+      if (this.ftAvg > slow) {
         this.badFor = (this.badFor || 0) + 0.5; this.goodFor = 0;
         // weit unter Soll (unter 25 fps): sofort einen groesseren Schritt statt langsam heranzutasten
-        if (this.ftAvg > 1 / 25 && this.badFor >= 1) { this.scale = Math.max(0.3, this.scale * 0.72); this.badFor = 0; }
-        if (this.badFor >= 1.5) { this.scale = Math.max(0.3, this.scale * 0.9); this.badFor = 0; }
-      } else if (this.ftAvg < 1 / 57) {
-        this.badFor = 0; this.goodFor += 0.5;
+        const fast = this.ftAvg > 1 / 25 && this.badFor >= 1;
+        if (!fast && this.badFor < 1.5) return;
+        this.badFor = 0;
+        const from = Math.min(this.scale, this.effScale || 1);   // was darueber liegt, wirkt auf dieser Leinwand nicht
+        if (!this.hunt) this.hunt = { scale: this.scale, from, ft: this.ftAvg };
+        const H = this.hunt;
+        if (this.ftAvg < H.ft * 0.9) { H.scale = this.scale; H.from = from; H.ft = this.ftAvg; }   // hat geholfen, von hier weiter
+        const next = Math.max(min, from * (fast ? 0.72 : 0.9));
+        if (from <= H.from * 0.62 || (next >= from && from < H.from * 0.8)) {
+          // deutlich weniger Pixel und trotzdem nicht schneller: an den Pixeln liegt es nicht, Aufloesung zurueck
+          this.scale = H.scale; this.held = this.ftAvg; this.heldFor = 60 * Math.pow(2, Math.min(4, this.helds++)); this.hunt = null;
+          return;
+        }
+        this.scale = next;
+      } else {
+        this.badFor = 0; this.hunt = null;
+        if (this.ftAvg >= 1 / 57) return;
+        this.goodFor += 0.5;
         if (this.goodFor >= (this.scale < 0.6 ? 4 : 8)) { this.scale = Math.min(1, this.scale * (this.scale < 0.6 ? 1.08 : 1.05)); this.goodFor = 0; }
-      } else this.badFor = 0;
+      }
     }
 
     _quad(pr) {
