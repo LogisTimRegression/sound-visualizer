@@ -509,7 +509,7 @@
         $('orgMoods').appendChild(b); orgMoodBtns[id] = b;
       }
       const mmss = sec => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
-      slider('inOrgChapter', 'oOrgChapter', 'orgChapterMin', v => v === 0 ? 'automatisch' : '~' + v + ' min');
+      slider('inOrgChapter', 'oOrgChapter', 'orgChapterMin', v => v === 0 ? 'auto' : '~' + v + ' min');
       slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => 'mind. ' + v + ' min');
       slider('inOrgGrowth', 'oOrgGrowth', 'orgGrowth', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       slider('inOrgBeat', 'oOrgBeat', 'orgBeat', v => v === 0 ? 'aus' : v >= 0.995 ? 'maximal' : Math.round(v * 100) + ' %');
