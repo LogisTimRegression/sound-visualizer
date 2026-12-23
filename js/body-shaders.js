@@ -286,7 +286,7 @@ void main(){
   vec2 g = G(uv);
   vec4 x = texture2D(uX, g), mm = texture2D(uM, g);
   float m = mm.x, h = mm.y, soft = 1.0 - uPig.w;
-  vec2 back = toUV(p - texture2D(uW, g).xy * uDt);
+  vec2 way = texture2D(uW, g).xy * uDt, back = toUV(p - way);
   vec3 c = texture2D(uC, back).rgb;
   vec2 o = max(-back, back - 1.0); float gone = step(0.0, max(o.x, o.y));      // von ausserhalb des Bildes: frisch aufnehmen
   // Bild in Koerperkoordinaten: haengt am Kern, legt sich um die Woelbung (am Rand gestaucht wie auf einer Kugel)
@@ -298,7 +298,16 @@ void main(){
   float fresh = clamp(x.z * 1.5 + 4.0 * x.w * (1.0 - x.w) + (1.0 - smoothstep(0.55, 0.95, m)), 0.0, 1.0);   // Rand, Glut und Gattungsfront nehmen schnell auf
   float k = max(1.0 - exp(-uDt / mix(uPig.x, 0.1, fresh)), gone) * in1;
   c = mix(c, s, k);
-  c = mix(c, s * uHab, max(1.0 - exp(-uDt / uPig.z), gone) * (1.0 - in1));   // draussen: dieselbe Welt, fern und gedaempft
+  // draussen: dieselbe Welt, fern und gedaempft. Bei schneller Stroemung ueber den Weg des Bildes gemittelt und
+  // schwaecher aufgenommen, sonst stempelt jedes Einzelbild eine Kopie und es entstehen Leitern
+  float step1 = length(way);
+  if (in1 < 1.0 && step1 > 0.002) {
+    vec2 w = way / vec2(uAsp, 1.0) / 6.0;
+    s = vec3(0.0);
+    for (int i = 0; i < 6; i++) s += texture2D(uSa, 1.0 - abs(1.0 - mod(q - w * (float(i) + 0.5), 2.0))).rgb / 6.0;
+    if (uTwo > 0.5) s = mix(s, texture2D(uSb, q).rgb, smoothstep(0.1, 0.9, x.w));
+  }
+  c = mix(c, s * uHab, max((1.0 - exp(-uDt / uPig.z)) * exp(-step1 * 60.0), gone) * (1.0 - in1));
   gl_FragColor = vec4(c, 1.0);
 }`,
 
