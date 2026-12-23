@@ -107,6 +107,7 @@ window.SV = window.SV || {};
       this.lifeKind = null; this.lifeDrift = [0, 0];
       this.slots = ['mitosis', 'spots']; this.newest = 1; this.inter = { id: 'push', s: 0.8, fast: false }; this.sparse = 0.5; this.bangKind = 0;
       this.seeds = []; this.seedId = 0;
+      this.plan = null; this.event = null; this.evHist = [];
       this.bangN = 0; this.bangPos = [0.5, 0.5]; this.bangEnv = 0; this.seedAt = null;
       this.peakMs = 0; this.peak = false;
       this.since = performance.now();
@@ -379,6 +380,7 @@ window.SV = window.SV || {};
         dis: this.O.growth.dissolve + (this.r() - 0.5) * 2 * this.O.growth.dissolveVar,
         spread: this._range(this.O.growth.spreadSec)
       };
+      this.plan = this.ch.bang ? this._planEvent() : null;   // schon jetzt festlegen, was am Ende passiert
       if (next && next !== prev) {
         this.hist.unshift(prev);
         this.hist = this.hist.slice(0, this.O.tabu);
@@ -392,29 +394,39 @@ window.SV = window.SV || {};
       return next && next !== prev ? next : null;
     }
 
-    /* Urknall: Schockwelle, danach keimt neues Leben im Zentrum (zwei Beats spaeter, nach der Welle) */
+    /* Ereignis planen: Art, Ort, Richtung und Aussehen stehen schon vor der Ankuendigung fest, damit das Bild
+       genau dort Schwung holt, wo es gleich passiert. Nie zweimal dieselbe Art hintereinander, die letzten drei selten. */
+    _planEvent() {
+      const E = this.O.body.events, st = clamp(Math.round(this.phase || 0), 0, 6);
+      const past = this.evHist || (this.evHist = []);
+      const ids = Object.keys(E).filter(id => id !== past[0]);
+      const w = ids.map(id => E[id].w[st] * (past.includes(id) ? 0.25 : 1));
+      let x = this.r() * w.reduce((a, c) => a + c, 0), kind = ids[0];
+      for (let i = 0; i < ids.length; i++) { x -= w[i]; if (x <= 0) { kind = ids[i]; break; } }
+      this.formN = ((this.formN || 0) + 1 + Math.floor(this.r() * 4)) % 5;   // Urknall: nie zweimal dieselbe Form
+      const near = kind === 'implode' ? 0.2 : 0.34, wide = kind === 'flood';
+      // Dauer: hartes Tempo macht Ereignisse kuerzer, Ambient dehnt sie
+      const T = this._range(E[kind].dur) * lerp(1.35, 0.8, clamp((this.det.bpm - 90) / 60, 0, 1));
+      return { kind, x: wide ? 0.5 : 0.5 + (this.r() - 0.5) * near, y: wide ? 0.5 : 0.5 + (this.r() - 0.5) * near * 0.9,
+        ang: kind === 'divide' ? (this.r() - 0.5) * 0.9 + (this.r() < 0.5 ? 0 : 3.1416) : this.r() * 6.2832, seed: this.r() * 40, form: this.formN, petals: 4 + Math.floor(this.r() * 5), T };
+    }
+
+    /* Ereignis ausloesen (auf dem Taktanfang); danach keimt neues Leben am selben Ort */
     _bang() {
+      const p = this.plan || this._planEvent(), E = this.O.body.events[p.kind];
+      this.plan = null;
+      this.evHist = [p.kind].concat(this.evHist || []).slice(0, 3);
+      this.lastEvent = p.kind;
       this.bangN++;
-      this.bangPos = [0.5 + (this.r() - 0.5) * 0.35, 0.5 + (this.r() - 0.5) * 0.3];
+      this.event = Object.assign({ id: this.bangN }, p);
+      this.bangPos = [p.x, p.y];
       this.bangEnv = 1;
       this.bloom = 1;
-      this.seedAt = this.bc + 2;
+      this.seedAt = this.bc + Math.ceil(p.T * this.bps * 0.6);
       this.bangPending = true;
-      // Art des Ereignisses: Urknall (5 Formen), Kollaps, Riss oder Flutwelle; nie zweimal dieselbe Art hintereinander
-      const EV = this.O.events || { bang: 1 };
-      const ids = Object.keys(EV).filter(id => id !== this.lastEvent);
-      let re = this.r() * ids.reduce((a, id) => a + EV[id], 0), ev = ids[0];
-      for (const id of ids) { re -= EV[id]; if (re <= 0) { ev = id; break; } }
-      this.lastEvent = ev;
-      if (ev === 'bang') {
-        this.bangForm = ((this.bangForm || 0) + 1 + Math.floor(this.r() * 4)) % 5;   // nie zweimal dieselbe Form hintereinander
-        this.bangKind = this.bangForm;
-        this._log('Urknall: ' + ['Ring', 'Blume', 'drei Herde', 'Wischer', 'Zerfall'][this.bangForm]);
-      } else {
-        this.bangKind = { implode: 5, rift: 6, flood: 7 }[ev] + Math.floor(this.r() * 99) / 100;   // Nachkomma: Richtung
-        if (ev === 'implode') this.bangPos = [0.5 + (this.r() - 0.5) * 0.2, 0.5 + (this.r() - 0.5) * 0.2];
-        this._log({ implode: 'Kollaps', rift: 'Riss', flood: 'Flutwelle' }[ev]);
-      }
+      // Kennzahl fuer den alten Weg ohne Koerper (Geraete ohne Halbfloat): 0-4 Urknallformen, 5 Kollaps, 6 Riss, 7 Flut
+      this.bangKind = { bang: p.form, implode: 5, rift: 6, flood: 7, divide: 2, bloom: 1, spores: 4, molt: 3 }[p.kind] + (p.kind === 'rift' || p.kind === 'flood' ? p.ang / 6.2833 * 0.99 : 0);
+      this._log(E.name + (p.kind === 'bang' ? ': ' + ['Ring', 'Blume', 'drei Herde', 'einseitig', 'Zerfall'][p.form] : ''));
     }
 
     _schedulePointe(s, now) {
@@ -429,7 +441,7 @@ window.SV = window.SV || {};
     update(f, s, dt, now) {
       const O = this.O;
       if (this.phase == null) this.phase = s.orgPhase || 0;
-      const { down } = this._clock(f, dt);
+      const { beat, down } = this._clock(f, dt);
       this._listen(f, s, dt, now);
 
       // Stimmung: automatisch oder per Knopf
@@ -486,7 +498,7 @@ window.SV = window.SV || {};
         if (this.forceNext) { this.forceNext = false; mode = this._newChapter(s, prof, mm, 'von Hand'); }
         else if (drop && age >= ch.len * 0.5 && (tension > 0.25 || this.build > 0.3)) { if (this.r() < 0.6) this._bang(); mode = this._newChapter(s, prof, mm, 'Drop', true); this.build = 0; }
         else if (drop) { this.bloom = Math.max(this.bloom, 0.7); this.kick++; this._seed(4, this._frontier(u), this.newest); }
-        else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? { bang: 'Urknall', implode: 'Kollaps', rift: 'Riss', flood: 'Flutwelle' }[this.lastEvent] : ''); }
+        else if (u >= 1) { const b = ch.bang; if (b) this._bang(); mode = this._newChapter(s, prof, mm, b ? this.O.body.events[this.lastEvent].name : ''); }
         // ab und zu keimt irgendwo ein neues Lebewesen (haelt die Lebensebene am Leben und fuellt leere Flaechen)
         // neue Keime an der Wachstumskante: das Gebiet dehnt sich sichtbar aus
         const spreading = (this.bc - this.ch.start) / Math.max(0.5, this.bps) < (this.ch.spread || 15) * 1.1;
@@ -500,6 +512,9 @@ window.SV = window.SV || {};
       const left = this.ch.len - (this.bc - this.ch.start);
       const cres = this.ch.bang && !s.orgHold ? clamp(1 - left / O.crescendoBeats, 0, 1) : 0;
       this.cres = cres;
+
+      // im Koerper: Lebewesen besiedeln ihn laufend, solange er waechst (ausserhalb verhungern sie sofort)
+      if (SV.flags.oneBody !== false && beat && this.bc % 2 === 0 && u < 0.85) this._seed(2, null, this.newest);
 
       // Pointe: selten, immer auf dem Taktanfang
       const P = O.pointe;
@@ -568,6 +583,12 @@ window.SV = window.SV || {};
       const o = this.origin || [0.5, 0.5];
       if (SV.flags.growth !== false && (s.orgGrowth == null ? 0.8 : s.orgGrowth) > 0) view.evolve = Math.min(s.evolve == null ? 0.6 : s.evolve, O.growth.evolveMax);
       view.grow = { T: this.ch.spread || 15, g: uu, dis, x: o[0], y: o[1], n: this.ch.n, amt: SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth) };
+      // Koerper: Groesse waechst ueber das Kapitel, am Ende Loecher (Aufloesung) oder Schwungholen (Ereignis)
+      const BD = O.body, growAmt = SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth);
+      view.body = {
+        n: this.ch.n, g: uu, x: o[0], y: o[1], T: this.ch.spread || 12, dis, pre: cres, next: this.plan, ev: this.event || null, tension,
+        size: lerp(BD.size[1], lerp(BD.size[0], BD.size[1], sstep(0, 0.7, uu)), growAmt) - BD.sparse * this.sparse - 0.45 * dis + 0.08 * this.bloom
+      };
       view.life = {
         amt: layer > 0 ? clamp(layer * prof.lifeAmt * (1 + 0.25 * this.bloom), 0, 1) : 0,
         // Lebenszyklus: unter Spannung wuchert es (mehr Nahrung), nach der Aufloesung stirbt es teilweise ab und keimt neu
@@ -600,7 +621,7 @@ window.SV = window.SV || {};
         phaseMin: (now - this.phaseSince) / 60000,
         dwellLeftMin: s.orgDrive === 'music' ? Math.max(0, this.dwellMin - (now - this.stLast) / 60000) : 0,
         eveLeftMin: s.orgDrive === 'evening' ? this._eveLeft(s) : null,
-        bangNext: !!this.ch.bang,
+        bangNext: this.plan ? O.body.events[this.plan.kind].name : '',
         lifeKind: O.life.kinds[this.slots[this.newest]].name + ' ' + O.life.inter[this.inter.id].name + ' ' + O.life.kinds[this.slots[1 - this.newest]].name,
         bpm: this.det.bpm, loud: this._relLoud(), peak: this.peak, seed: this.seed, log: this.log
       };
