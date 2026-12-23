@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '36';
+  const BUILD = '38';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism, perf: !!SV.perf };
@@ -470,6 +470,7 @@
       slider('inOrgChapter', 'oOrgChapter', 'orgChapterMin', v => v === 0 ? 'automatisch' : '~' + v + ' min');
       slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => v + ' min');
       slider('inOrgGrowth', 'oOrgGrowth', 'orgGrowth', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+      slider('inOrgBeat', 'oOrgBeat', 'orgBeat', v => v === 0 ? 'aus' : v >= 0.995 ? 'maximal' : Math.round(v * 100) + ' %');
       slider('inOrgLifeLayer', 'oOrgLifeLayer', 'orgLifeLayer', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       SV._mmss = mmss;
       slider('inOrgLife', 'oOrgLife', 'orgLife', v => v < 0.15 ? 'gemächlich' : v > 0.85 ? 'quirlig' : Math.round(v * 100) + ' %');

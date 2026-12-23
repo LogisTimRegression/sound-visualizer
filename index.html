@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="36">
+<meta name="sv-build" content="38">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/app.css?v=38">
 </head>
 <body>
 
@@ -200,6 +200,8 @@
       <div class="org-mood">
         <small class="muted">Stimmung</small>
         <div class="segs" id="orgMoods"></div>
+        <label class="slider" title="wie stark der Organismus auf jeden Schlag reagiert: Kern, Arme, Druckwellen, Licht (0 = aus)">Beat-Reaktion <output id="oOrgBeat"></output>
+          <input id="inOrgBeat" type="range" min="0" max="1" step="0.01"></label>
         <label class="slider" title="wie lange eine Gattung bleibt, bevor die nächste aus ihr wächst">Kapitellänge <output id="oOrgChapter"></output>
           <input id="inOrgChapter" type="range" min="0" max="10" step="0.5"></label>
         <label class="slider" title="jedes Kapitel wächst von einem Keim aus, wird größer und verzweigter und endet mit Urknall oder Auflösung (0 = aus)">Fortschritt <output id="oOrgGrowth"></output>
@@ -269,20 +271,21 @@ addEventListener('error', function (e) {
   b.className = 'boot err';
 });
 </script>
-<script src="js/flags.js?v=36"></script>
-<script src="js/theme.js?v=36"></script>
-<script src="js/perf.js?v=36"></script>
-<script src="js/safety.js?v=36"></script>
-<script src="js/audio.js?v=36"></script>
-<script src="js/shaders.js?v=36"></script>
-<script src="js/clips.js?v=36"></script>
-<script src="js/reef.js?v=36"></script>
-<script src="js/body-shaders.js?v=36"></script>
-<script src="js/body.js?v=36"></script>
-<script src="js/renderer.js?v=36"></script>
-<script src="js/autopilot.js?v=36"></script>
-<script src="js/style.js?v=36"></script>
-<script src="js/organism.js?v=36"></script>
-<script src="js/app.js?v=36"></script>
+<script src="js/flags.js?v=38"></script>
+<script src="js/theme.js?v=38"></script>
+<script src="js/perf.js?v=38"></script>
+<script src="js/safety.js?v=38"></script>
+<script src="js/audio.js?v=38"></script>
+<script src="js/shaders.js?v=38"></script>
+<script src="js/clips.js?v=38"></script>
+<script src="js/reef.js?v=38"></script>
+<script src="js/beat.js?v=38"></script>
+<script src="js/body-shaders.js?v=38"></script>
+<script src="js/body.js?v=38"></script>
+<script src="js/renderer.js?v=38"></script>
+<script src="js/autopilot.js?v=38"></script>
+<script src="js/style.js?v=38"></script>
+<script src="js/organism.js?v=38"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>
