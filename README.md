@@ -129,6 +129,10 @@ Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet
 
 Bildqualität im Steuerpult (Karte Ausgabe): Weich 720p, Scharf 1080p (Standard), Maximal. Die Szene wird intern höchstens so groß gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
 
+**Leistungsstufen** (`js/perf.js`, Werte in `js/theme.js` unter `perf`): *Voll* für Rechner, *Leicht* für Tablets und Handys (automatisch erkannt), *Minimal* als Notbetrieb. Umschalten in der Karte Ausgabe oder per URL: `?perf=lite`, `?perf=mini`, `?perf=full`, `?perf=auto`. Bricht der Browser einen Start ab oder entzieht er die Grafik, startet die Seite beim nächsten Mal eine Stufe leichter (gilt eine Woche oder bis zur eigenen Wahl).
+
+Modi werden erst übersetzt, wenn sie gebraucht werden. Bis der neue bereit ist, läuft das bisherige Bild weiter. Auf dem Rechner werden die übrigen Modi nach dem Start im Hintergrund vorbereitet. Kann ein Gerät einen Modus nicht, wird nur dieser übersprungen. Fehler beim Start stehen auf dem Bildschirm.
+
 ## Sicherheit
 
 Alle Vollbild-Blitze (Beat-Blitze und Strobe) laufen durch eine gemeinsame Bremse: höchstens 3 pro Sekunde (WCAG 2.3.1). Strobe nur per Taste, max. 2,5 Hz, Stoß max. 4 s, danach Zwangspause. Werte in `js/flags.js`.
@@ -138,6 +142,7 @@ Alle Vollbild-Blitze (Beat-Blitze und Strobe) laufen durch eine gemeinsame Brems
 ```
 index.html        Einstieg, Markup aller Ansichten
 css/app.css       Oberfläche (Farben aus theme.js)
+js/perf.js        Leistungsstufe je Gerät, Schutz nach abgebrochenem Start
 js/audio.js       Eingang, Frequenzbänder, Onsets, BPM, Beat-Phase, Stimmung
 js/shaders.js     Modi als GLSL-Shader
 js/clips.js       Eigene Videoclips (lokal), Überblendung, Abspieltempo

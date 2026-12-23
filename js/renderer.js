@@ -73,10 +73,16 @@ window.SV = window.SV || {};
       });
       if (!gl) throw new Error('WebGL nicht verfügbar');
       this.gl = gl;
+      this.par = gl.getExtension('KHR_parallel_shader_compile');   // Uebersetzen, ohne die Seite anzuhalten
+      this.booted = false;             // erstes Bild gezeichnet
+      this.shown = 0;                  // Sekunden mit Bild
+      this.lost = false;
+      this.okS = null;                 // letzter Zustand, fuer den alles bereit war
       const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
       this.precision = hp && hp.precision > 0 ? 'highp' : 'mediump';
       this.programs = {};
-      for (const m of SV.MODES) this.programs[m.id] = this._program(SV.SHADERS[m.id]);
+      this.bad = {};                   // Modi, die dieses Geraet nicht uebersetzen kann
+      this.warm = SV.MODES.map(m => m.id);   // Modi entstehen bei Bedarf (_mode), auf dem Rechner danach nach und nach alle
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
         'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLifeOne', 'uLC1', 'uLC2',
         'uBangP', 'uBangSeed', 'uBangK2', 'uBangC', 'uBangV', 'uBangW']);
@@ -96,8 +102,9 @@ window.SV = window.SV || {};
         'uLevel', 'uBass', 'uPulse', 'uTrip']);
       this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
       // Organismus als ein Koerper (body.js); null = Geraet kann es nicht, dann bisheriger Weg
-      this.body = null;
-      if (SV.Body && SV.flags.oneBody !== false) { try { this.body = SV.Body.create(this); } catch (e) { console.warn('Koerper nicht verfuegbar', e); } }
+      this.body = null;                // entsteht erst, wenn der Organismus laeuft (_needBody)
+      this.bodyNew = null;             // Koerper, dessen Programme noch uebersetzt werden
+      this.bodyOff = !SV.Body || SV.flags.oneBody === false;
       this.pulseRaw = 0;
       this.beatT = 0;
       this.durF = 1;
@@ -172,17 +179,83 @@ window.SV = window.SV || {};
         const s = gl.createShader(type);
         gl.shaderSource(s, src);
         gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
         return s;
       };
-      const p = gl.createProgram();
-      gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      const p = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vs), fr = sh(gl.FRAGMENT_SHADER, fs);
+      gl.attachShader(p, v);
+      gl.attachShader(p, fr);
       gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-      const u = {};
-      for (const n of names) u[n] = gl.getUniformLocation(p, n);
-      return { p, u, a: gl.getAttribLocation(p, 'a') };
+      return { p, u: null, a: -1, names, v, fr };   // Status erst in _ready abfragen, die Abfrage haelt sonst die Seite an
+    }
+
+    /* Ist das Programm fertig? Mit KHR_parallel_shader_compile ohne Warten, sonst wartet die Abfrage hier. Wirft bei Fehlern. */
+    _ready(pr) {
+      if (pr.u) return true;
+      const gl = this.gl;
+      if (this.par && !gl.getProgramParameter(pr.p, this.par.COMPLETION_STATUS_KHR)) return false;
+      if (!gl.getProgramParameter(pr.p, gl.LINK_STATUS)) {
+        if (gl.isContextLost()) return false;
+        throw new Error(gl.getShaderInfoLog(pr.fr) || gl.getShaderInfoLog(pr.v) || gl.getProgramInfoLog(pr.p) || 'Shader nicht verfügbar');
+      }
+      gl.deleteShader(pr.v); gl.deleteShader(pr.fr);
+      pr.u = {};
+      for (const n of pr.names) pr.u[n] = gl.getUniformLocation(pr.p, n);
+      pr.a = gl.getAttribLocation(pr.p, 'a');
+      return true;
+    }
+
+    /* Modus anfordern. true = kann gezeichnet werden */
+    _mode(id) {
+      if (this.bad[id]) return false;
+      const pr = this.programs[id] || (this.programs[id] = this._program(SV.SHADERS[id]));
+      try { return this._ready(pr); } catch (e) {
+        if (this.gl.isContextLost()) return false;
+        console.warn('Modus ' + id + ' nicht verfuegbar', e);
+        this.bad[id] = true;
+        return false;
+      }
+    }
+
+    /* Koerper des Organismus anfordern. true = bereit oder auf diesem Geraet nicht moeglich (dann bisheriger Weg) */
+    _needBody() {
+      if (this.body || this.bodyOff) return true;
+      try {
+        if (!this.bodyNew) this.bodyNew = SV.Body.create(this);
+        if (!this.bodyNew) { this.bodyOff = true; return true; }
+        if (!this.bodyNew.ready()) return false;
+        this.body = this.bodyNew;
+      } catch (e) {
+        if (this.gl.isContextLost()) return false;
+        console.warn('Koerper nicht verfuegbar', e);
+        this.bodyOff = true;
+      }
+      this.bodyNew = null;
+      return true;
+    }
+
+    /* Zustand, der sich jetzt zeichnen laesst: fehlt noch ein Programm, laeuft das bisherige Bild weiter.
+       null = beim Start ist noch nichts bereit. Blackout, Strobe und Helligkeit gelten immer sofort. */
+    _usable(s) {
+      let ok = true;
+      for (const pr of [this.fbProg, this.lifeSim, this.lifeView, this.presentProg, this.copyProg]) if (!this._ready(pr)) ok = false;
+      if (!ok) return null;
+      let mode = SV.SHADERS[s.mode] ? s.mode : SV.MODES[0].id;
+      const has = this._mode(mode);
+      if (this.bad[mode]) {            // Geraet kann den Modus nicht: beim bisherigen bleiben oder den naechsten guten nehmen
+        const alt = this.cur && !this.bad[this.cur] ? this.cur : (SV.MODES.find(m => !m.clip && !this.bad[m.id]) || SV.MODES[0]).id;
+        if (this.bad[alt]) throw new Error('Kein Modus läuft auf diesem Gerät');
+        ok = this._mode(alt);
+        s = Object.assign({}, s, { mode: alt });
+      } else ok = has;
+      if (s.body && !this._needBody()) ok = false;
+      if (ok) {
+        // auf dem Rechner den Rest im Hintergrund vorbereiten, hoechstens ein Programm gleichzeitig
+        if (SV.perf.precompile && this.shown > 2 && this.warm.length && (this.bad[this.warm[0]] || this._mode(this.warm[0]))) this.warm.shift();
+        else if (SV.perf.precompile && !this.warm.length && SV.flags.organism) this._needBody();
+        this.okS = Object.assign({}, s);
+        return s;
+      }
+      return this.okS && Object.assign({}, this.okS, { blackout: s.blackout, strobe: s.strobe, intensity: s.intensity });
     }
 
     start() {
@@ -193,7 +266,10 @@ window.SV = window.SV || {};
         // gedrosselt (z. B. Vorschau, waehrend das Ausgabefenster laeuft)
         if (!this.maxFps || now - this.lastDraw >= 1000 / this.maxFps - 2) {
           this.lastDraw = now;
-          this.frame(now);
+          // ein Fehler im Bild darf die Schleife nicht still beenden
+          try { if (!this.lost) this.frame(now); } catch (e) {
+            if (!this.gl.isContextLost()) { this.running = false; this.error = e; console.error(e); return; }
+          }
         }
         requestAnimationFrame(loop);
       };
@@ -230,7 +306,9 @@ window.SV = window.SV || {};
 
     frame(now) {
       const inp = this.getInput();
-      const s = inp.s;
+      const s = this._usable(inp.s);
+      if (!s) { this.last = now; return; }
+      this.booted = true;
       // ohne Musik (kein Audio oder Stille): sanftes Atmen statt Stillstand
       const idle = !inp.f.active || inp.f.silent;
       let f = idle ? Object.assign({}, inp.f, {
@@ -241,6 +319,7 @@ window.SV = window.SV || {};
       this.last = now;
       if (dt <= 0) return;
       if (dt > 0.1) dt = 0.1;
+      this.shown += dt;
       this.fps += (1 / dt - this.fps) * 0.05;
       const R = this.R, L = this.L;
       const sp = s.styleP || SV.theme.styleNeutral;
@@ -360,7 +439,7 @@ window.SV = window.SV || {};
         this.gr.R = GT1.reveal[0] + (GT1.reveal[1] - GT1.reveal[0]) * Math.pow(Math.min(1.2, this.gr.t / this.gr.T), GT1.ease);
         if (this.grOld && (this.grOldT += dt) > 15) this.grOld = null;
       } else { this.gr = null; this.grOld = null; }
-      const mode = this.programs[s.mode] ? s.mode : SV.MODES[0].id;
+      const mode = SV.SHADERS[s.mode] ? s.mode : SV.MODES[0].id;
       if (this.cur === null) this.cur = mode;
       if (mode !== this.cur) {
         // mitten in einem Uebergang: das sichtbarere Bild wird zum alten
@@ -982,6 +1061,7 @@ window.SV = window.SV || {};
     /* Aufloesung so regeln, dass die Bildrate bei ~60 fps bleibt */
     _adapt(dt) {
       if (this.maxFps) return;
+      if (SV.perf.precompile && this.warm.length && this.shown < 20) return;   // Aussetzer beim Vorbereiten der Modi sind keine Last
       this.ftAvg += (dt - this.ftAvg) * 0.1;
       this.adaptT += dt;
       if (this.adaptT < 0.5) return;
@@ -989,10 +1069,12 @@ window.SV = window.SV || {};
       // selten und in kleinen Schritten, damit kein sichtbarer Sprung entsteht
       if (this.ftAvg > 1 / 48) {
         this.badFor = (this.badFor || 0) + 0.5; this.goodFor = 0;
+        // weit unter Soll (unter 25 fps): sofort einen groesseren Schritt statt langsam heranzutasten
+        if (this.ftAvg > 1 / 25 && this.badFor >= 1) { this.scale = Math.max(0.3, this.scale * 0.72); this.badFor = 0; }
         if (this.badFor >= 1.5) { this.scale = Math.max(0.3, this.scale * 0.9); this.badFor = 0; }
       } else if (this.ftAvg < 1 / 57) {
         this.badFor = 0; this.goodFor += 0.5;
-        if (this.goodFor >= 8) { this.scale = Math.min(1, this.scale * 1.05); this.goodFor = 0; }
+        if (this.goodFor >= (this.scale < 0.6 ? 4 : 8)) { this.scale = Math.min(1, this.scale * (this.scale < 0.6 ? 1.08 : 1.05)); this.goodFor = 0; }
       } else this.badFor = 0;
     }
 
