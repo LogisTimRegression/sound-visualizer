@@ -255,31 +255,36 @@ SV.theme = {
     },
     // Koerper: eine zaehe Fluessigkeit, in der Bild, Lebewesen, Partikel und Ereignisse derselbe Stoff sind (js/body.js)
     body: {
-      flowGrid: 128, massGrid: 288, glowGrid: 72, pressure: 14,   // Gitterhoehen und Rechenschritte (mehr = feiner, mehr GPU)
+      flowGrid: 128, massGrid: 320, glowGrid: 72, pressure: 14,   // Gitterhoehen und Rechenschritte (mehr = feiner, mehr GPU)
       flow: 0.05,            // Grundstroemung
       vorticity: 5,          // wie gern sich Wirbel bilden
       kick: 0.35,            // Bass drueckt aus dem Herz nach aussen
-      springSec: 2.2,          // so lange behaelt der Stoff eine Verformung
+      springSec: 5,          // so lange behaelt der Stoff eine Verformung
       maxWarp: 0.55,         // groesste Verformung (Bildhoehen)
-      soak: [0.04, 0.2],     // Sekunden, bis der Koerper das Bild der Gattung aufnimmt (wenig/viel Nachleuchten)
+      soak: [0.12, 0.45],     // Sekunden, bis der Koerper das Bild der Gattung aufnimmt (wenig/viel Nachleuchten); am Rand schneller
+      exposeSec: 4,          // Belichtung passt sich so traege an helle und dunkle Gattungen an
+      lifeGrid: 116,         // Gitterhoehe der Lebewesen im Koerper (weniger = groessere Zellen)
+      // Gestalt: Kernradius (Kapitelanfang/-ende), Zahl der Arme, Laenge (Anteil bis zum Bildrand), Breite, Sekunden zum
+      // Ausfliessen, Verweildauer, wie weit der Kern wandert (Breite, Hoehe)
+      form: { core: [0.13, 0.22], arms: [6, 10], reach: [0.7, 1.35], width: [0.032, 0.066], pourSec: 7, holdSec: [7, 20], roam: [0.17, 0.12] },
       smokeSec: 2.2,         // abgerissener Stoff verweht so lange im Wasser
-      habitat: 0.4,          // Helligkeit der Umgebung (dieselbe Gattung, fern und gedaempft)
+      habitat: 0.14,         // Helligkeit der Umgebung (dieselbe Gattung, fern und gedaempft)
       spores: 48,            // Sporen: Kantenlaenge (48 = 2304 Stueck)
       nerve: 0.9, nerveSpeed: 0.55,   // Nervenimpuls je Schlag: Staerke, Tempo
       size: [0.34, 0.6],     // Groesse des Koerpers am Kapitelanfang und -ende
       sparse: 0.16,          // Abzug fuer leere Stationen (mal life.sparse)
-      puddle: [0.03, 1.9], puddleEase: 1.5,   // Pfuetze: Radius am Anfang/Ende, Beschleunigung
+      frontEase: 1.5,        // Front einer neuen Gattung im Koerper: Beschleunigung
       reach: 2.1,            // so weit laufen Fronten (Bildhoehen, ueber den Rand hinaus)
       // Ereignisse. w: Gewicht je Station (Ankommen..Chill-out), dur: Sekunden, push: Schub, clear: raeumt den Koerper weg,
       // heat: Glut, width: Breite der Front, start: ab diesem Anteil laeuft die Front, ease: Beschleunigung, regrow: neuer Keim ab
       events: {
-        bang:    { name: 'Urknall',     w: [0.6, 0.6, 1, 1.4, 1.6, 0.6, 0.2], dur: [2.8, 4.6], push: 0.85, clear: 1, heat: 1, width: 0.12, start: 0.06, ease: 2.2, regrow: 0.45 },
+        bang:    { name: 'Urknall',     w: [0.6, 0.6, 1, 1.4, 1.6, 0.6, 0.2], dur: [2.8, 4.6], push: 0.85, clear: 1, heat: 1, width: 0.12, start: 0.06, ease: 2.2, regrow: 0.35 },
         implode: { name: 'Kollaps',     w: [0.4, 0.6, 1, 1.2, 1, 1, 0.5],     dur: [4, 6],     push: 0.5, clear: 0.7, heat: 0.5, width: 0.14, start: 0.7, ease: 1.5, regrow: 0.72 },
-        rift:    { name: 'Riss',        w: [0.2, 0.5, 1, 1.2, 1.3, 1, 0.3],   dur: [3.2, 5],   push: 0.7, clear: 0.9, heat: 0.8, width: 0.09, start: 0, ease: 2.4, regrow: 0.5 },
+        rift:    { name: 'Riss',        w: [0.2, 0.5, 1, 1.2, 1.3, 1, 0.3],   dur: [3.2, 5],   push: 0.7, clear: 0.9, heat: 0.8, width: 0.09, start: 0, ease: 2.4, regrow: 0.4 },
         flood:   { name: 'Flutwelle',   w: [1, 1.1, 1, 0.9, 0.8, 0.8, 0.9],   dur: [3.6, 6],   push: 0.75, clear: 0, heat: 0.3, width: 0.13, start: 0, ease: 1.5, regrow: 0 },
         divide:  { name: 'Teilung',     w: [1.2, 1.2, 0.9, 0.5, 0.4, 0.8, 1], dur: [5, 7.5],   push: 0.12, clear: 0, heat: 0.15, width: 0.1, start: 0.35, ease: 1.6, regrow: 0 },
         bloom:   { name: 'Blüte',       w: [1.2, 1.2, 1, 0.8, 0.5, 0.6, 1],   dur: [4.5, 7],   push: 0.3, clear: 0, heat: 0.35, width: 0.11, start: 0.05, ease: 1.7, regrow: 0 },
-        spores:  { name: 'Sporenflug',  w: [0.8, 0.8, 0.7, 0.6, 0.5, 1.3, 1.4], dur: [5, 8],   push: 0.15, clear: 1, heat: 0.12, width: 0.16, start: 0, ease: 1.4, regrow: 0.55 },
+        spores:  { name: 'Sporenflug',  w: [0.8, 0.8, 0.7, 0.6, 0.5, 1.3, 1.4], dur: [5, 8],   push: 0.15, clear: 1, heat: 0.12, width: 0.16, start: 0, ease: 1.4, regrow: 0.45 },
         molt:    { name: 'Häutung',     w: [0.7, 0.9, 1, 1, 0.9, 1.1, 0.6],   dur: [4.5, 7],   push: 0.3, clear: 0, heat: 0.4, width: 0.08, start: 0, ease: 1.6, regrow: 0 }
       }
     },

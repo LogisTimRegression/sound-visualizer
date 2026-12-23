@@ -80,7 +80,7 @@ window.SV = window.SV || {};
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
         'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLifeOne', 'uLC1', 'uLC2',
         'uBangP', 'uBangSeed', 'uBangK2', 'uBangC', 'uBangV', 'uBangW']);
-      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uMass', 'uMassOn', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uMass', 'uMassOn', 'uBodyC', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
       this.bang = null;
       this.bangSeen = null;
       this.partSeedSeen = 0;
@@ -628,7 +628,8 @@ window.SV = window.SV || {};
       if (this.lifeAmt < 0.003 && !target && !(this.body && s.body && !this.lg)) return false;
       const gl = this.gl;
       const asp = this.canvas.width / Math.max(1, this.canvas.height);
-      const GH = SV.theme.organism && SV.theme.organism.life ? SV.theme.organism.life.grid : 160;
+      const TO = SV.theme.organism, inB = this.body && s.body;
+      const GH = inB ? TO.body.lifeGrid : TO && TO.life ? TO.life.grid : 160;
       const GW = Math.max(32, Math.round(GH * asp));
       if (!this.lg || this.lg.w !== GW || this.lg.h !== GH) {
         if (this.lg) for (const t of [...this.lg.A, ...this.lg.B, this.lg.view]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
@@ -652,7 +653,11 @@ window.SV = window.SV || {};
       const lg = this.lg, inBody = this.body && s.body && this.body.grid;
       lg.view.w = GW; lg.view.h = GH;
       if (inBody && !lg.init) this.body.carryLife(lg);   // dieselbe Stroemung wie der Koerper
-      if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; this.lifeQ.push([sd.x, sd.y, sd.r, sd.sp || 1]); }
+      if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; 
+        // im Koerper keimt Leben dort, wo Koerper ist: am Kern oder entlang eines Arms
+        const P = inBody ? this.body.spot() : null;
+        this.lifeQ.push([P ? P[0] : sd.x, P ? P[1] : sd.y, sd.r, sd.sp || 1]);
+      }
       if (this.lifeQ.length > 24) this.lifeQ.splice(0, this.lifeQ.length - 24);
       // Wachstumsarten und Wechselwirkung gleiten (Formen verwandeln sich, statt zu springen)
       const T = L ? [L.fa, L.ka, L.fb, L.kb, L.inter[0], L.inter[1], L.inter[2], L.flow, L.desert] : [0.037, 0.06, 0.03, 0.062, 0, 0, 0, 0.3, 0.004];
@@ -672,6 +677,7 @@ window.SV = window.SV || {};
       gl.uniform2f(pr.u.uFlowD, inBody ? 0 : v[7], v[8]);
       gl.uniform1i(pr.u.uMass, 2);
       gl.uniform1f(pr.u.uMassOn, inBody ? 1 : 0);
+      if (inBody) gl.uniform3f(pr.u.uBodyC, this.body.img[0], this.body.img[1], 1 / SV.BODY.guard);
       if (inBody) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.body.M[0].tex); }
       this.flowV = Math.min(0.12, v[7] / GH * steps / Math.max(1 / 120, dt));   // Driftgeschwindigkeit der Lebewesen (Bildhoehen/s) fuer die Partikel
       gl.uniform1i(pr.u.uA, 0);
