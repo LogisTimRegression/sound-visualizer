@@ -266,7 +266,7 @@ SV.theme = {
       habitat: 0.4,          // Helligkeit der Umgebung (dieselbe Gattung, fern und gedaempft)
       spores: 48,            // Sporen: Kantenlaenge (48 = 2304 Stueck)
       nerve: 0.9, nerveSpeed: 0.55,   // Nervenimpuls je Schlag: Staerke, Tempo
-      size: [0.36, 0.78],     // Groesse des Koerpers am Kapitelanfang und -ende
+      size: [0.34, 0.6],     // Groesse des Koerpers am Kapitelanfang und -ende
       sparse: 0.16,          // Abzug fuer leere Stationen (mal life.sparse)
       puddle: [0.03, 1.9], puddleEase: 1.5,   // Pfuetze: Radius am Anfang/Ende, Beschleunigung
       reach: 2.1,            // so weit laufen Fronten (Bildhoehen, ueber den Rand hinaus)

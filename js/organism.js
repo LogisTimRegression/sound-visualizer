@@ -514,7 +514,7 @@ window.SV = window.SV || {};
       this.cres = cres;
 
       // im Koerper: Lebewesen besiedeln ihn laufend, solange er waechst (ausserhalb verhungern sie sofort)
-      if (SV.flags.oneBody !== false && beat && this.bc % 2 === 0 && u < 0.85) this._seed(2, null, this.newest);
+      if (SV.flags.oneBody !== false && beat && this.bc % 4 === 0 && u < 0.6) this._seed(1, null, this.newest);
 
       // Pointe: selten, immer auf dem Taktanfang
       const P = O.pointe;
@@ -604,7 +604,7 @@ window.SV = window.SV || {};
           return [this.inter.s, this.newest === 0 ? eNew : eOld, this.newest === 1 ? eNew : eOld];
         })(),
         flow: lerp(0.15, 0.6, life) * (1 + tension + 2 * this.bangEnv),
-        desert: lerp(0.0, 0.014, this.sparse) * (1 - 0.5 * cres) * (1 - 0.6 * gw) + 0.012 * dis,
+        desert: lerp(0.0, 0.014, this.sparse) * (1 - 0.5 * cres) * (1 - 0.6 * gw) + 0.012 * dis + (SV.flags.oneBody !== false ? 0.004 : 0),   // im Koerper mehr freie Haut zwischen den Lebewesen
         glide: this.inter.fast ? 3 : 8,
         rate: prof.lifeRate * (1 + 0.6 * tension + 0.5 * this.bloom + cres) * lerp(0.7, 1.3, life) * (1 - 0.9 * pv('still')) * (this.inter.fast ? 1.6 : 1),
         seeds: this.seeds, refract: O.life.refract,

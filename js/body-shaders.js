@@ -155,7 +155,9 @@ void main(){
   vec4 c = texture2D(uM, q);
   vec2 px = uPx, wx = uPx * (3.0 + 4.0 * fract(uTime * 37.7));   // Weite wechselt je Bild, sonst entstehen Riffel
   float n4 = texture2D(uM, q + vec2(px.x, 0.0)).x + texture2D(uM, q - vec2(px.x, 0.0)).x + texture2D(uM, q + vec2(0.0, px.y)).x + texture2D(uM, q - vec2(0.0, px.y)).x;
-  vec4 w1 = texture2D(uM, q + vec2(wx.x, 0.0)), w2 = texture2D(uM, q - vec2(wx.x, 0.0)), w3 = texture2D(uM, q + vec2(0.0, wx.y)), w4 = texture2D(uM, q - vec2(0.0, wx.y));
+  float an = fract(uTime * 53.3) * 1.5708;                  // Richtung wechselt je Bild: waechst rund statt eckig
+  vec2 w0 = vec2(cos(an), sin(an)), w9 = vec2(-w0.y, w0.x) * wx; w0 *= wx;
+  vec4 w1 = texture2D(uM, q + w0), w2 = texture2D(uM, q - w0), w3 = texture2D(uM, q + w9), w4 = texture2D(uM, q - w9);
   float near = max(c.x, max(max(w1.x, w2.x), max(w3.x, w4.x)));
   float m = c.x;
   // Pfuetze: fuellt zuerst die Senken eines unsichtbaren Bodens, schiebt Zungen vor, die sich verbinden
@@ -165,7 +167,7 @@ void main(){
   float pud = smoothstep(uPud.z + 0.02, uPud.z - 0.02, rr);
   // Gestalt: wandernde Buchten und Loecher, damit nie einfach alles voll ist
   float t = uTime * 0.035;
-  float form = uSize.x + (fbm(p * 1.55 + vec2(t, -t * 0.8) + 11.0) - 0.5) * 1.25 - length((p - uSize.zw) * vec2(0.62, 1.0)) * 0.42;
+  float form = uSize.x + (fbm(mat2(0.8, 0.6, -0.6, 0.8) * p * 1.55 + (vec2(vnoise(p * 3.1 + t), vnoise(p * 3.1 - t + 6.0)) - 0.5) * 0.7 + vec2(t, -t * 0.8) + 11.0) - 0.5) * 1.25 - length((p - uSize.zw) * vec2(0.62, 1.0)) * 0.42;
   form -= uSize.y * smoothstep(0.35, 0.6, fbm(p * 4.2 - t * 2.0)) * 0.9;
   float tgt = pud * smoothstep(-0.05, 0.05, form);
   float rate = tgt > m ? 3.2 * smoothstep(0.03, 0.4, near) : 0.9;
@@ -181,8 +183,8 @@ void main(){
       vec2 e = vec2(cos(uEp.z), sin(uEp.z)); float x = dot(p - uEp.xy, e) + (vnoise(p * 5.0) - 0.5) * 0.06;
       vec2 d1 = p - uEp.xy, o = e * 0.42 * smoothstep(0.1, 0.8, uEt.x);
       float two = min(length(d1 - o), length(d1 + o)) + (vnoise(p * 3.0 + uEp.w) - 0.5) * 0.14;      // zwei Tochterkoerper, jeder zieht sich rund zusammen
-      float kd = smoothstep(0.15, 0.5, uEt.x) * uEt.w;
-      m += (smoothstep(0.42, 0.36, two) - m) * min(1.0, uDt * 3.0) * kd; hold = max(hold, kd);
+      float kd = smoothstep(0.05, 0.75, uEt.x) * uEt.w;
+      m += (smoothstep(0.42, 0.36, two) - m) * min(1.0, uDt * 1.8) * kd; hold = max(hold, kd);
       m *= 1.0 - exp(-sq(x / 0.05)) * smoothstep(0.3, 0.6, uEt.x) * (1.0 - smoothstep(0.75, 1.0, uEt.x)) * min(1.0, uDt * 10.0);
     }
   }
