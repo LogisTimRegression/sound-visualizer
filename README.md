@@ -20,6 +20,10 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 1. *Stage Manager mit erweitertem Bildschirm* (iPadOS 16.2+): Steuerpult öffnen, „Ausgabefenster öffnen“, den neuen Tab als eigenes Fenster auf den Beamer-Bildschirm ziehen. ⚠️ Noch nicht auf echter Hardware getestet.
 2. *Gespiegelt* (sicher): `?view=solo` öffnen. Tipp aufs Bild blendet die Steuerung ein, das Publikum sieht sie dann auch. Als Web-App zum Home-Bildschirm hinzufügen, dann ohne Safari-Leiste.
 
+## Offline-Fassung für den Rechner
+
+`node tools/standalone.mjs` baut `dist/Sound-Visualizer.html`: eine einzige Datei mit allem darin. Per Doppelklick in Chrome oder Edge öffnen, kein Internet und kein Server nötig. Ausgabefenster, eigene Clips und gespeicherte Regler funktionieren wie auf der Webseite. Die Datei aktualisiert sich nicht selbst, nach einem neuen Build neu erzeugen. `dist/` liegt nicht im Repo.
+
 ## Modi und Charakter
 
 Organisch: Hyperraum (Endless Runner: Lichtbahn, Gitter-Tunnel, Sternstreifen), Galaxienflug (Galaxien kommen näher, man fliegt hindurch), Zellnebel (Membranen treiben aus der Mitte, gespiegelt, Fasern, Plasmakern), Plasmafasern (gespiegelte Lichtfäden aus dem Kern), Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
