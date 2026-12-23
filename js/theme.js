@@ -39,6 +39,24 @@ SV.theme = {
   },
 
   // Render-Verhalten
+  // Leistungsstufen (js/perf.js): full = Rechner, lite = Tablet und Handy, mini = Notbetrieb nach abgebrochenem Start.
+  // theme: ueberschreibt die gleichnamigen Werte dieser Datei. precompile: alle Modi im Hintergrund vorbereiten,
+  // sonst erst bei Bedarf. bootOkSec: so lange muss das Bild laufen, bis der Start als geglueckt gilt.
+  perf: {
+    bootOkSec: 6,
+    full: { name: 'Voll', precompile: true },
+    lite: { name: 'Leicht', precompile: false, theme: {
+      render: { startScale: 0.7, previewPixelRatio: 0.5, quality: { soft: 960 * 540, sharp: 1280 * 800, max: 1920 * 1080 } },
+      reef: { maxPixels: 800 * 500 },
+      organism: { body: { flowGrid: 96, massGrid: 240, glowGrid: 54, pressure: 10, spores: 36 } }
+    } },
+    mini: { name: 'Minimal', precompile: false, theme: {
+      render: { startScale: 0.6, previewPixelRatio: 0.4, quality: { soft: 640 * 400, sharp: 854 * 534, max: 1280 * 800 } },
+      reef: { maxPixels: 560 * 350 },
+      organism: { body: { flowGrid: 72, massGrid: 176, glowGrid: 40, pressure: 8, spores: 24 } }
+    } }
+  },
+
   render: {
     pulseDecaySec: 0.22,     // wie schnell der Beat-Impuls abklingt
     flashDecaySec: 0.12,     // wie schnell ein Beat-Blitz abklingt

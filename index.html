@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="35">
+<meta name="sv-build" content="36">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=35">
+<link rel="stylesheet" href="css/app.css?v=36">
 </head>
 <body>
 
@@ -36,6 +36,7 @@
 <!-- Ausgabe (Ausgabefenster und Solo-Modus) -->
 <canvas id="stage" class="hidden"></canvas>
 <div id="outHint" class="out-hint hidden"></div>
+<div id="bootHint" class="boot hidden"></div>
 <div id="staleBanner" class="stale hidden"></div>
 
 <!-- Steuerpult -->
@@ -72,6 +73,7 @@
     <section class="card" id="secOut">
       <h2>Ausgabe</h2>
       <div class="segs" id="quality"></div>
+      <label class="inline perf" title="Automatisch: Tablet und Handy leicht, Rechner voll. Wechsel lädt die Seite neu.">Leistung <select id="selPerf"></select></label>
       <div class="og">
       <label class="slider">Helligkeit <output id="oInt"></output>
         <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
@@ -258,19 +260,29 @@
   <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Y Ö Ä Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · D Organismus · . nächstes Kapitel · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
-<script src="js/flags.js?v=35"></script>
-<script src="js/theme.js?v=35"></script>
-<script src="js/safety.js?v=35"></script>
-<script src="js/audio.js?v=35"></script>
-<script src="js/shaders.js?v=35"></script>
-<script src="js/clips.js?v=35"></script>
-<script src="js/reef.js?v=35"></script>
-<script src="js/body-shaders.js?v=35"></script>
-<script src="js/body.js?v=35"></script>
-<script src="js/renderer.js?v=35"></script>
-<script src="js/autopilot.js?v=35"></script>
-<script src="js/style.js?v=35"></script>
-<script src="js/organism.js?v=35"></script>
-<script src="js/app.js?v=35"></script>
+<script>
+/* Fehler beim Laden sichtbar machen, statt eine leere Seite zu zeigen */
+addEventListener('error', function (e) {
+  if (!e.message || (window.SV && SV.app) || (window.SV && SV.out)) return;
+  var b = document.getElementById('bootHint');
+  b.textContent = 'Fehler beim Start: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+  b.className = 'boot err';
+});
+</script>
+<script src="js/flags.js?v=36"></script>
+<script src="js/theme.js?v=36"></script>
+<script src="js/perf.js?v=36"></script>
+<script src="js/safety.js?v=36"></script>
+<script src="js/audio.js?v=36"></script>
+<script src="js/shaders.js?v=36"></script>
+<script src="js/clips.js?v=36"></script>
+<script src="js/reef.js?v=36"></script>
+<script src="js/body-shaders.js?v=36"></script>
+<script src="js/body.js?v=36"></script>
+<script src="js/renderer.js?v=36"></script>
+<script src="js/autopilot.js?v=36"></script>
+<script src="js/style.js?v=36"></script>
+<script src="js/organism.js?v=36"></script>
+<script src="js/app.js?v=36"></script>
 </body>
 </html>
