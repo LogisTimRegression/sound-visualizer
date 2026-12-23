@@ -284,7 +284,8 @@ void main(){
    A: rg = u (Naehrstoff), ba = a (Art A)   B: rg = b (Art B), ba = w (Leuchten, wo sich beide beruehren).
    Ein Schritt = zwei Durchgaenge (uPass 0 schreibt A, 1 schreibt B), beide lesen den alten Zustand. */
 SV.LIFE_SIM = `
-uniform sampler2D uA, uB;
+uniform sampler2D uA, uB, uMass;   // uMass: Koerper des Organismus, nur darin gibt es Leben
+uniform float uMassOn;
 uniform vec2 uGrid;
 uniform float uPass, uInit, uT;
 uniform vec4 uFK;        // feed A, kill A, feed B, kill B
@@ -339,6 +340,7 @@ void main(){
       float grr = length(gd) * (0.85 + 0.3 * vnoise(gd * 3.0 + 5.0));
       desert += smoothstep(uGrowL.z - 0.08, uGrowL.z + 0.08, grr) * 0.03 * uGrowL.w;
     }
+    if (uMassOn > 0.5) desert += 0.03 * smoothstep(0.6, 0.3, texture2D(uMass, uv).r);
     c.y = a + 0.5 * lap.y + ra - (uFK.x + uFK.y + desert) * a - ab * uInter.y;
     c.z = b + 0.5 * lap.z + rb - (uFK.z + uFK.w + desert) * b - ab * uInter.z;
     c.w = c.w * 0.965 + a * b * 6.0;

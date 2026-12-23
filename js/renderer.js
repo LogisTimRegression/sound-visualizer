@@ -80,7 +80,7 @@ window.SV = window.SV || {};
       this.fbProg = this._rawProgram(SV.FEEDBACK_SHADER, ['uScene', 'uHist', 'uRes', 'uFb', 'uZoom', 'uRot', 'uHue', 'uTime', 'uDrift', 'uP', 'uPC', 'uPN', 'uPT',
         'uLife', 'uLPx', 'uLifeAmt', 'uLifePulse', 'uLifeRefr', 'uLifeOne', 'uLC1', 'uLC2',
         'uBangP', 'uBangSeed', 'uBangK2', 'uBangC', 'uBangV', 'uBangW']);
-      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
+      this.lifeSim = this._rawProgram(SV.LIFE_SIM, ['uA', 'uB', 'uGrid', 'uMass', 'uMassOn', 'uPass', 'uInit', 'uT', 'uFK', 'uInter', 'uFlowD', 'uSeed', 'uBang', 'uBangK', 'uBangV', 'uGrowL']);
       this.bang = null;
       this.bangSeen = null;
       this.partSeedSeen = 0;
@@ -95,6 +95,9 @@ window.SV = window.SV || {};
         'uBg', 'uVid0', 'uVid1', 'uVid0p', 'uVid1p', 'uVidK', 'uVidAsp', 'uVidMix', 'uBeatT', 'uTime', 'uC0', 'uC1', 'uC2',
         'uLevel', 'uBass', 'uPulse', 'uTrip']);
       this.copyProg = this._rawProgram('uniform sampler2D uTex; uniform vec2 uRes; void main(){ gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }', ['uTex', 'uRes']);
+      // Organismus als ein Koerper (body.js); null = Geraet kann es nicht, dann bisheriger Weg
+      this.body = null;
+      if (SV.Body && SV.flags.oneBody !== false) { try { this.body = SV.Body.create(this); } catch (e) { console.warn('Koerper nicht verfuegbar', e); } }
       this.pulseRaw = 0;
       this.beatT = 0;
       this.durF = 1;
@@ -161,9 +164,9 @@ window.SV = window.SV || {};
       return this._rawProgram(SV.SHADER_HEAD + sceneSrc + SV.SHADER_TAIL, names);
     }
 
-    _rawProgram(src, names) {
+    _rawProgram(src, names, vsrc) {
       const gl = this.gl;
-      const vs = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }';
+      const vs = vsrc || 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }';
       const fs = 'precision ' + this.precision + ' float;\n' + src;
       const sh = (type, src) => {
         const s = gl.createShader(type);
@@ -321,12 +324,13 @@ window.SV = window.SV || {};
       this._shapes(dt, bps, chaos, newBeat);
       this._evolve(dt, bps, chaos, s, idle);
       if (this.cur === 'hopper' || this.prev === 'hopper') this._hopper(dt, bps, newBeat, s, idle);
-      this._particles(dt, s, f, newBeat, chaos);
+      if (!(this.body && s.body)) this._particles(dt, s, f, newBeat, chaos);
       this.rainT += dt * (0.6 + 0.4 * this.sm.slow) * Math.min(2, s.speed || 1);
 
       // Moduswechsel als DJ-Uebergang: Typ je Stil, Dauer in Beats (bei sicherem Tempo) oder Sekunden
       // Urknall (Organismus): Schockwelle in der Lebensebene, Partikel fliegen strahlenfoermig, neue Gattung waechst aus dem Zentrum
-      const bng = s.life && s.life.bang;
+      const BO = this.body && s.body && s.life ? s.body : null;
+      const bng = !BO && s.life && s.life.bang;
       if (bng && bng.id !== this.bangSeen) {
         const fresh = this.bangSeen !== null;   // beim ersten Kontakt (z. B. spaet geoeffnete Ausgabe) nur uebernehmen
         this.bangSeen = bng.id;
@@ -338,7 +342,7 @@ window.SV = window.SV || {};
       if (this.bang) { if (!this.bang.freeze) this.bang.t += dt; if (this.bang.t > this.bang.look.end) this.bang = null; }
       // Fortschritt (Organismus): belebtes Gebiet und Verzweigung je Kapitel. Das alte Kapitel behaelt beim
       // Uebergang seinen Stand, das neue beginnt klein am Keim.
-      const G = s.grow;
+      const G = BO ? null : s.grow;   // der Koerper waechst selbst
       if (G && G.amt > 0 && SV.flags.growth !== false) {
         const asp1 = this.canvas.width / Math.max(1, this.canvas.height);
         if (!this.gr || G.n !== this.gr.n) {
@@ -363,6 +367,7 @@ window.SV = window.SV || {};
         this.prev = this.fade < 0.5 && this.prev ? this.prev : this.cur;
         this.cur = mode;
         this.fade = 0;
+        if (BO) this.body.change = true;
         const types = sp.transitions || R.transitions;
         this.transType = this.gr && this.gr.t < this.gr.T * 0.5 ? 5 : TRANS[types[Math.floor(Math.random() * types.length)]] || 0;   // im Organismus traegt die Pfuetze den Wechsel
         this.transSeed = Math.random() * 50;
@@ -376,14 +381,15 @@ window.SV = window.SV || {};
         const rate = beatBased ? (f.bpm / 60) / sp.transitionBeats : 1 / (sp.modeFadeSec || R.modeFadeSec);
         this.fade = Math.min(1, this.fade + dt * rate / this.durF);
         // Pfuetze: der Wechsel dauert so lange wie die Ausbreitung, das Alte loest sich dabei auf
-        if (this.transType === 5 && this.gr) this.fade = Math.min(1, Math.max(0, this.gr.t / (this.gr.T * 1.15)));
+        if (BO) this.fade = Math.min(0.999, this.fade);   // der Koerper meldet, wann der Wechsel durch ist
+        else if (this.transType === 5 && this.gr) this.fade = Math.min(1, Math.max(0, this.gr.t / (this.gr.T * 1.15)));
       }
 
       // Riff: Lebenslauf der Gebilde und Lichtregie, vom erkannten Beat gesteuert
       if (this.cur === 'reef' || (this.prev === 'reef' && this.fade < 1)) {
         if (!this.reef) this.reef = new SV.Reef();
         this.reef.update(raw, { dt, now, idle, sp, react: this.react, pal: this.pal, gov: this.gov, strobe: strobe.active, speed: (s.speed || 1) * (sp.speed || 1),
-          grow: this.gr ? { n: this.gr.n, g: this.gr.g } : null, zoom: this.evo.zoom, rot: this.evo.rot });
+          grow: this.gr ? { n: this.gr.n, g: this.gr.g } : BO ? { n: BO.n, g: BO.g } : null, zoom: this.evo.zoom, rot: this.evo.rot });
       }
       this.solidK += ((this.solid[this.cur] ? 1 : 0) - this.solidK) * (1 - Math.exp(-dt / 0.6));
 
@@ -413,6 +419,9 @@ window.SV = window.SV || {};
       const flashAmt = (0.3 + 0.7 * this.react) * this.flash * (s.flashAmount || 0) * (sp.flash == null ? 1 : Math.min(1, sp.flash)) * L.flashMaxContrast;
       const common = { f, s, flashAmt, sp, motion };
 
+      let dst;
+      if (BO) dst = this._bodyFrame(BO, { dt, s, f, sp, newBeat, motion, common, idle }, W, H);
+      else {
       // 1) Szene (mit Uebergang) in Textur
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.tg.scene.fb);
       gl.viewport(0, 0, W, H);
@@ -432,9 +441,10 @@ window.SV = window.SV || {};
       gl.viewport(0, 0, W, H);
 
       // 2) Feedback: Szene + verschobene, verblassende Vergangenheit
-      const src = this.tg.hist[this.hi], dst = this.tg.hist[1 - this.hi];
+      const src = this.tg.hist[this.hi];
+      dst = this.tg.hist[1 - this.hi];
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
-      let pr = this.fbProg;
+      const pr = this.fbProg;
       gl.useProgram(pr.p);
       this._quad(pr);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tg.scene.tex);
@@ -470,6 +480,8 @@ window.SV = window.SV || {};
       if (BG) { gl.uniform4fv(pr.u.uBangV, BG.look.v); gl.uniform4fv(pr.u.uBangW, BG.look.w); gl.uniform1f(pr.u.uBangSeed, BG.seed); gl.uniform1f(pr.u.uBangK2, BG.kind); gl.uniform3fv(pr.u.uBangC, this.pal[2]); }
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       this.hi = 1 - this.hi;
+      }
+      let pr;
 
       // 3) Ausgabe: Helligkeit, Blackout, Strobe (Strobe nie in die Spuren)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -502,6 +514,30 @@ window.SV = window.SV || {};
       gl.uniform1f(pr.u.uPulse, this.pulse * (0.25 + 0.75 * this.react));
       gl.uniform1f(pr.u.uTrip, this.trip);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    /* Organismus als ein Koerper: Stroemung und Masse, dann die Gattung(en) als Pigmentquelle, dann Licht */
+    _bodyFrame(B, { dt, s, f, sp, newBeat, motion, common, idle }, W, H) {
+      const gl = this.gl, bd = this.body, asp = this.canvas.width / Math.max(1, this.canvas.height);
+      gl.disable(gl.BLEND);
+      const q = {
+        energy: this.sm.slow, level: idle ? 0.25 : 0.35 + 0.65 * this.sm.level, high: idle ? 0 : this.sm.high, pulse: this.pulse, beat: newBeat || (idle && this.beatT % 2 < this.lastBT % 2),
+        speed: Math.min(2, s.speed || 1) * (sp.speed || 1), kick: (sp.kick || 0) * motion * (0.4 + 0.6 * this.react), trail: Math.min(1, sp.feedback || 0),
+        film: Math.min(1, this.trip * 0.75), life: Math.min(1, this.lifeAmt * 1.6), lifeTex: this.lg ? this.lg.view : null, spores: SV.flags.particleLayer === false ? 0 : (s.particles || 0), solid: this.solidK
+      };
+      this.lastBT = this.beatT;
+      bd.flow(dt, B, q, W, H, asp);
+      if (this.fade < 1 && !bd.transitioning()) this.fade = 1;
+      const two = this.fade < 1 && this.prev && this.prev !== this.cur;
+      const scene = (id, t) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, W, H); this._draw(id, 0, 0, common, true); };
+      scene(two ? this.prev : this.cur, this.tg.scene);
+      if (two) scene(this.cur, bd.sceneB);
+      this._life(dt, s, f);
+      const out = this.tg.hist[1 - this.hi];
+      out.w = W; out.h = H;
+      bd.render(out, this.tg.scene, two, this.lg.view, B, q, this.pal);
+      this.hi = 1 - this.hi;
+      return out;
     }
 
     /* Gegenlicht: Schattenform wechselt alle paar Takte und morpht ueber zwei Takte in die naechste */
@@ -589,7 +625,7 @@ window.SV = window.SV || {};
       const L = s.life;
       const target = L && L.amt > 0 ? L.amt : 0;
       this.lifeAmt += (target - this.lifeAmt) * (1 - Math.exp(-dt / 1.5));
-      if (this.lifeAmt < 0.003 && !target) return false;
+      if (this.lifeAmt < 0.003 && !target && !(this.body && s.body && !this.lg)) return false;
       const gl = this.gl;
       const asp = this.canvas.width / Math.max(1, this.canvas.height);
       const GH = SV.theme.organism && SV.theme.organism.life ? SV.theme.organism.life.grid : 160;
@@ -613,7 +649,9 @@ window.SV = window.SV || {};
         // Erstbesiedelung: wenige Keime beider Arten
         for (let n = 0; n < 8; n++) this.lifeQ.push([Math.random(), Math.random(), 0.03 + Math.random() * 0.04, n % 2 ? 2 : 1]);
       }
-      const lg = this.lg;
+      const lg = this.lg, inBody = this.body && s.body && this.body.grid;
+      lg.view.w = GW; lg.view.h = GH;
+      if (inBody && !lg.init) this.body.carryLife(lg);   // dieselbe Stroemung wie der Koerper
       if (L && L.seeds) for (const sd of L.seeds) if (sd.id > this.lifeSeedSeen) { this.lifeSeedSeen = sd.id; this.lifeQ.push([sd.x, sd.y, sd.r, sd.sp || 1]); }
       if (this.lifeQ.length > 24) this.lifeQ.splice(0, this.lifeQ.length - 24);
       // Wachstumsarten und Wechselwirkung gleiten (Formen verwandeln sich, statt zu springen)
@@ -622,7 +660,7 @@ window.SV = window.SV || {};
       const kk = 1 - Math.exp(-dt / (L && L.glide ? L.glide : 8));
       for (let i = 0; i < T.length; i++) this.lifeFK[i] += (T[i] - this.lifeFK[i]) * kk;
       const v = this.lifeFK;
-      const steps = Math.max(1, Math.min(20, Math.round((L ? L.rate : 4) * dt * 60 * (0.6 + 0.8 * (this.sm ? this.sm.level : 0.3)))));
+      const steps = Math.max(1, Math.min(20, Math.round((L ? L.rate : 4) * (inBody ? 0.7 : 1) * dt * 60 * (0.6 + 0.8 * (this.sm ? this.sm.level : 0.3)))));
       const pr = this.lifeSim;
       gl.useProgram(pr.p);
       this._quad(pr);
@@ -631,7 +669,10 @@ window.SV = window.SV || {};
       gl.uniform2f(pr.u.uGrid, GW, GH);
       gl.uniform4f(pr.u.uFK, v[0], v[1], v[2], v[3]);
       gl.uniform3f(pr.u.uInter, v[4], v[5], v[6]);
-      gl.uniform2f(pr.u.uFlowD, v[7], v[8]);
+      gl.uniform2f(pr.u.uFlowD, inBody ? 0 : v[7], v[8]);
+      gl.uniform1i(pr.u.uMass, 2);
+      gl.uniform1f(pr.u.uMassOn, inBody ? 1 : 0);
+      if (inBody) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.body.M[0].tex); }
       this.flowV = Math.min(0.12, v[7] / GH * steps / Math.max(1 / 120, dt));   // Driftgeschwindigkeit der Lebewesen (Bildhoehen/s) fuer die Partikel
       gl.uniform1i(pr.u.uA, 0);
       gl.uniform1i(pr.u.uB, 1);
