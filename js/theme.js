@@ -72,6 +72,47 @@ SV.theme = {
     transitions: ['blend', 'dissolve', 'radial', 'zoom']  // Uebergangsarten: Blende, Aufloesen, Kreis, Sog
   },
 
+  // Riff (js/reef.js): Lebenslauf der Gebilde und Lichtregie
+  reef: {
+    maxPixels: 1280 * 720,   // Raymarching ist teuer, darueber wird hochskaliert
+    trip: 0.35,              // Psychedelik wirkt hier gedaempft (bei voller Staerke zerreisst sie das 3D-Bild)
+    camYaw: 0.42, camPitch: 0.16,   // Kamera: Schwenk und Neigung (rad)
+    fill: [0.82, 0.47],      // Bildfuellung: halbe Breite und Hoehe des Riffs in Bildhoehen (0,5 = Bildrand oben)
+    startWith: 6,            // so viele Gebilde stehen beim Einstieg schon halb
+    staggerSec: 2.2,         // Abstand, in dem die uebrigen dazukommen
+    growSec: [7, 14], retractSec: 6, lifeSec: [45, 120],   // Wachsen, Zurueckziehen, Lebensdauer
+    overlap: 0.7,            // wie dicht Nachbarn aneinanderruecken (kleiner = enger)
+    hueVar: 0.35,            // Farbstreuung je Gebilde (rad)
+    // Arten in der Reihenfolge des Shaders. weight 0 = kommt nicht vor, body: Platzbedarf relativ zur Groesse
+    types: [
+      { name: 'Trauben', weight: 1.4, size: [0.42, 0.56], body: 0.95 },
+      { name: 'Klumpen', weight: 1.1, size: [0.42, 0.54], body: 0.9 },
+      { name: 'Seeigel', weight: 1.1, size: [0.38, 0.52], body: 0.75 },
+      { name: 'Koralle', weight: 1.1, size: [0.40, 0.50], body: 0.85 },
+      { name: 'Moos',    weight: 1.0, size: [0.38, 0.48], body: 0.9 },
+      { name: 'Glas',    weight: 0.8, size: [0.36, 0.46], body: 0.85 },
+      { name: 'Chrom',   weight: 0.9, size: [0.32, 0.44], body: 0.85 },
+      { name: 'Schwamm', weight: 1.0, size: [0.40, 0.50], body: 0.85 },
+      { name: 'Ranken',  weight: 0.7, size: [0.34, 0.44], body: 0.75 }
+    ],
+    // Lichter: Richtung (x rechts, y oben, z zur Kamera), Farbe, Anteil der Musikfarbe, back = Gegenlicht
+    lights: [
+      { name: 'Front links',  dir: [-0.55, 0.6, 0.75], color: '#fff4e6', tint: 0.1 },
+      { name: 'Seite rechts', dir: [0.95, 0.25, 0.35], color: '#ffd9c0', tint: 0.35 },
+      { name: 'Oben',         dir: [0.05, 1.0, 0.25],  color: '#ffffff', tint: 0.15 },
+      { name: 'Unten',        dir: [0.15, -0.9, 0.45], color: '#7ff0e0', tint: 0.4 },
+      { name: 'Kante links',  dir: [-0.95, 0.2, -0.4], color: '#cfe0ff', tint: 0.5, back: true },
+      { name: 'Kante rechts', dir: [0.9, 0.45, -0.45], color: '#ffc8f0', tint: 0.5, back: true }
+    ],
+    floor: [0.45, 0.11],      // Grundlicht bei ruhiger / energischer Musik (nie ganz dunkel)
+    attackSec: 0.045,        // Anstieg eines Lichtschlags
+    decaySec: [1.4, 0.2],   // Abklingen ruhig / energisch
+    hitMinGapSec: 0.4,       // volle Lichtschlaege hoechstens alle 0,4 s (2,5 pro Sekunde), dazu der Blitz-Waechter
+    spotMinGapSec: 0.2,      // Punktlichter auf einzelne Gebilde (Hoehen)
+    calmMoveSec: 7,          // ruhige Musik: Licht wandert alle n Sekunden weiter
+    neonBeat: 11             // dieser von 16 Schlaegen zeigt nur Leuchtadern und Kanten
+  },
+
   // Stilrichtungen. palette: eigene Farbwelt bei "Farbe nach Stimmung" (dunkel..hell nach Klangfarbe).
   // "auto" erkennt den Stil aus BPM, Energie und Onset-Dichte.
   // bpm: Suchbereich der Tempo-Erkennung, center = bevorzugtes Tempo (gegen Oktavfehler)
