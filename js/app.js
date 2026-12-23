@@ -13,10 +13,10 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '35';
+  const BUILD = '36';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
-  const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism };
+  const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism, perf: !!SV.perf };
   const stale = pageBuild !== BUILD || scriptBuilds.some(b => b !== BUILD) || Object.values(parts).some(v => !v);
   async function purge() {
     try {
@@ -86,6 +86,36 @@
     if (fn) fn.call(el);
   }
 
+  /* Startanzeige und Fehlermeldung: ein Bild, das nicht kommt, soll sagen warum */
+  function makeRenderer(canvas, opts) {
+    const box = $('bootHint');
+    const say = (txt, err) => { box.textContent = txt; box.classList.toggle('err', !!err); box.classList.toggle('hidden', !txt); };
+    const fail = e => { SV.perf.done(); say('Grafik startet nicht: ' + String(e && e.message || e).slice(0, 300) + ' (Version ' + BUILD + ', ' + T.perf[SV.perf.tier].name + ')', true); };
+    let r;
+    try { r = new SV.Renderer(canvas, opts); } catch (e) { console.error(e); fail(e); return null; }
+    say('Grafik wird vorbereitet …');
+    let waited = 0;                    // -1 = Anzeige schon ausgeblendet
+    const iv = setInterval(() => {
+      if (r.error) { clearInterval(iv); fail(r.error); return; }
+      if (r.lost) return;
+      if (r.booted && waited >= 0) { say(''); waited = -1; }
+      if (r.shown > T.perf.bootOkSec) SV.perf.done();
+    }, 250);
+    // Grafik vom Geraet entzogen (iPad unter Last oder im Hintergrund): Renderer am selben Ort neu aufbauen, Ton laeuft weiter
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();              // sonst gibt der Browser sie nie zurueck
+      r.lost = true;
+      if (!document.hidden) { SV.perf.down(); say('Grafik wurde vom Gerät angehalten, wird neu gestartet …', true); }
+      setTimeout(() => { if (r.lost && !document.hidden) say('Grafik kommt nicht zurück. Bitte Seite neu laden (Version ' + BUILD + ').', true); }, 8000);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      const { running, pixelRatio, maxFps, scale } = r;
+      try { Object.assign(r, new SV.Renderer(canvas, opts), { running, pixelRatio, maxFps, scale: Math.max(0.3, scale * 0.8) }); } catch (e) { fail(e); return; }
+      waited = 0;
+    });
+    return r;
+  }
+
   function autoHideCursor() {
     let t;
     const show = () => {
@@ -120,7 +150,8 @@
       });
     }
     bus.post({ t: 'hello' });
-    const r = new SV.Renderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input, clips: deck });
+    const r = makeRenderer(stage, { pixelRatio: T.render.outputPixelRatio, getInput: () => input, clips: deck });
+    if (!r) return;
     r.start();
     SV.out = r;
     setInterval(() => {
@@ -166,7 +197,7 @@
       $('btnOpenOut').classList.add('hidden');
       $('btnClose').classList.remove('hidden');
       $('secPreview').classList.add('hidden');
-      renderer = new SV.Renderer($('stage'), { pixelRatio: T.render.outputPixelRatio, getInput, clips: deck });
+      renderer = makeRenderer($('stage'), { pixelRatio: T.render.outputPixelRatio, getInput, clips: deck });
       const hint = $('outHint');
       hint.textContent = 'Tippen = Steuerung einblenden';
       hint.classList.remove('hidden');
@@ -175,13 +206,13 @@
       $('btnClose').addEventListener('click', () => panel.classList.add('hidden'));
       panel.classList.remove('hidden'); // beim Start offen, damit Audio gestartet werden kann
     } else if (F.preview) {
-      renderer = new SV.Renderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput, clips: deck });
+      renderer = makeRenderer($('preview'), { pixelRatio: T.render.previewPixelRatio, getInput, clips: deck });
       // Vorschau im Vollbild (v.a. Handy ohne Ausgabefenster). iPhone kennt kein Element-Vollbild -> fixierte Ebene reicht.
       const pv = $('secPreview');
       const setFull = on => {
         pv.classList.toggle('full', on);
         $('btnPvFull').textContent = on ? 'Schließen' : 'Vollbild';
-        renderer.pixelRatio = on ? T.render.outputPixelRatio : T.render.previewPixelRatio;
+        if (renderer) renderer.pixelRatio = on ? T.render.outputPixelRatio : T.render.previewPixelRatio;
         pvFull = on;
       };
       $('btnPvFull').addEventListener('click', () => {
@@ -526,14 +557,23 @@
 
     /* --- Bildqualitaet: Obergrenze der internen Aufloesung (die automatische Anpassung haelt trotzdem ~60 fps) --- */
     const qBtns = {};
-    for (const [id, label, sub] of [['soft', 'Weich', '720p'], ['sharp', 'Scharf', '1080p'], ['max', 'Maximal', 'volle Auflösung']]) {
+    for (const [id, label] of [['soft', 'Weich'], ['sharp', 'Scharf'], ['max', 'Maximal']]) {
       const b = document.createElement('button');
       b.className = 'btn toggle two';
-      b.innerHTML = label + '<small>' + sub + '</small>';
+      const px = T.render.quality[id];
+      b.innerHTML = label + '<small>' + (px >= 3840 * 2160 ? 'volle Auflösung' : Math.round(Math.sqrt(px * 9 / 16) / 10) * 10 + 'p') + '</small>';
       b.addEventListener('click', () => { s.quality = id; for (const [k, x] of Object.entries(qBtns)) x.classList.toggle('on', k === id); changed(); });
       $('quality').appendChild(b);
       qBtns[id] = b;
     }
+    for (const x of ['auto', 'full', 'lite', 'mini']) {
+      const o = document.createElement('option');
+      o.value = x;
+      o.textContent = x === 'auto' ? 'Automatisch (' + T.perf[SV.perf.tier].name + ')' : T.perf[x].name;
+      $('selPerf').appendChild(o);
+    }
+    $('selPerf').value = SV.perf.choice;
+    $('selPerf').addEventListener('change', e => { changed(); SV.perf.choose(e.target.value); });
     if (!T.render.quality[s.quality]) s.quality = 'sharp';
     qBtns[s.quality].classList.add('on');
 

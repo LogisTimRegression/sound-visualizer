@@ -14,6 +14,9 @@ window.SV = window.SV || {};
   const swell = x => sst(Math.pow(clamp(x, 0, 1), 1.35));   // startet langsam, wird schneller, laeuft weich aus
 
   class Body {
+    /* Programme uebersetzen im Hintergrund; erst wenn alle fertig sind, darf der Koerper zeichnen */
+    ready() { let ok = true; for (const k in this.p) if (!this.R._ready(this.p[k])) { ok = false; if (!this.R.par) break; } return ok; }
+
     static create(R) {
       const gl = R.gl;
       const hf = gl.getExtension('OES_texture_half_float');
