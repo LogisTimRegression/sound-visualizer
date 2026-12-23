@@ -338,7 +338,7 @@ window.SV = window.SV || {};
         this.lastBeat = f.beatCount;
         this.pulseRaw = 1;
         const every = sp.flashEvery || 1;
-        if (!strobe.active && !this.solid[this.cur] && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
+        if (!strobe.active && !this.solid[this.cur] && !(this.body && s.body && s.body.beat > 0.05) && s.flashAmount * sp.flash > 0 && f.beatCount % every === 0 && this.gov.allow(now)) this.flash = 1;
         // kleine Explosion bei hartem Bass, je nach Stil haeufiger (nur mit flags.bursts)
         const motion = s.motion == null ? 1 : s.motion;
         const chance = (sp.burst || 0) * motion * (0.3 + 0.7 * (f.level || 0)) * (0.3 + 0.7 * (s.reactivity == null ? 0.3 : s.reactivity));
@@ -507,7 +507,7 @@ window.SV = window.SV || {};
       const common = { f, s, flashAmt, sp, motion };
 
       let dst;
-      if (BO) dst = this._bodyFrame(BO, { dt, s, f, sp, newBeat, motion, common, idle }, W, H);
+      if (BO) dst = this._bodyFrame(BO, { dt, s, f, sp, raw, common, idle, now, strobe: strobe.active }, W, H);
       else {
       // 1) Szene (mit Uebergang) in Textur
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.tg.scene.fb);
@@ -605,15 +605,15 @@ window.SV = window.SV || {};
     }
 
     /* Organismus als ein Koerper: Stroemung und Masse, dann die Gattung(en) als Pigmentquelle, dann Licht */
-    _bodyFrame(B, { dt, s, f, sp, newBeat, motion, common, idle }, W, H) {
+    _bodyFrame(B, { dt, s, f, sp, raw, common, idle, now, strobe }, W, H) {
       const gl = this.gl, bd = this.body, asp = this.canvas.width / Math.max(1, this.canvas.height);
       gl.disable(gl.BLEND);
       const q = {
-        energy: this.sm.slow, level: idle ? 0.25 : 0.35 + 0.65 * this.sm.level, high: idle ? 0 : this.sm.high, pulse: this.pulse, beat: newBeat || (idle && this.beatT % 2 < this.lastBT % 2),
-        speed: Math.min(2, s.speed || 1) * (sp.speed || 1), kick: (sp.kick || 0) * motion * (0.4 + 0.6 * this.react), trail: Math.min(1, sp.feedback || 0),
+        energy: this.sm.slow, high: idle ? 0 : this.sm.high, raw, idle,
+        gate: () => { if (strobe || this.solid[this.cur] || !this.gov.allow(now)) return false; if ((s.flashAmount || 0) > 0) this.flash = 1; return true; },   // Lichtstoss und Beat-Blitz teilen sich eine Freigabe; das Riff hat seine eigene Lichtregie
+        speed: Math.min(2, s.speed || 1) * (sp.speed || 1), trail: Math.min(1, sp.feedback || 0),
         film: Math.min(1, this.trip * 0.75), life: Math.min(1, this.lifeAmt * 1.6), lifeTex: this.lg ? this.lg.view : null, spores: SV.flags.particleLayer === false ? 0 : (s.particles || 0), solid: this.solidK
       };
-      this.lastBT = this.beatT;
       bd.flow(dt, B, q, W, H, asp);
       if (this.fade < 1 && !bd.transitioning()) this.fade = 1;
       const two = this.fade < 1 && this.prev && this.prev !== this.cur;
