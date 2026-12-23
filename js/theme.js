@@ -281,7 +281,23 @@ SV.theme = {
       flowGrid: 128, massGrid: 320, glowGrid: 72, pressure: 14,   // Gitterhoehen und Rechenschritte (mehr = feiner, mehr GPU)
       flow: 0.05,            // Grundstroemung
       vorticity: 5,          // wie gern sich Wirbel bilden
-      kick: 0.35,            // Bass drueckt aus dem Herz nach aussen
+      // Reaktion auf den Schlag (js/beat.js). Alle Staerken gelten bei Regler "Beat-Reaktion" = 100 %
+      beat: {
+        leadMs: 50,          // so viel vor dem erwarteten Beat ausloesen (gleicht Mikrofon, Analyse und Beamer aus)
+        attackSec: 0.035, decayBeats: 0.3, lightBeats: 0.35,   // Treffer: Anstieg, Ausklingen von Bewegung und Licht (Beats)
+        accents: [1, 0.8, 0.9, 0.8],   // Gewicht je Schlag im Takt
+        fastBpm: 155, fastSoft: 0.3,   // ab diesem Tempo schlaegt nur jeder zweite Beat voll zu (Schutz vor Flackern)
+        offbeat: 0.35,       // Bass-Sprung, ab dem ein Schlag neben dem Beat zaehlt
+        breakFloor: 0.2, presenceSec: 0.8,   // Break ohne Kick: Rest der Reaktion, so lange wirkt der letzte Kick nach
+        core: 0.5, wind: 0.16,         // Kern schwillt beim Treffer, zieht sich beim Ausholen zusammen (Anteil)
+        arms: 0.5, whip: 0.34,         // Arme schnellen vor (Anteil), schlagen seitlich aus (Bogenmass), im Wechsel
+        dance: 0.06,         // Koerper wippt je Schlag zur anderen Seite (Bildhoehen)
+        push: 3.4, swirl: 2.2,         // Stoss und Drall in der Stroemung
+        zoom: 0.07,          // das ganze Bild kommt einen Ruck naeher
+        waveBeats: 1.7, waveEase: 1.25, wave: 2.2, bump: 0.34,  // Druckwelle: Laufzeit, Beschleunigung, Leuchten, Woelbung
+        lamp: 1.1,           // Licht springt je Schlag weiter (Bogenmass)
+        dark: 0.38, flare: 1.7         // zwischen den Schlaegen dunkler, beim Schlag heller (Anteil)
+      },
       springSec: 5,          // so lange behaelt der Stoff eine Verformung
       maxWarp: 0.55,         // groesste Verformung (Bildhoehen)
       soak: [0.12, 0.45],     // Sekunden, bis der Koerper das Bild der Gattung aufnimmt (wenig/viel Nachleuchten); am Rand schneller
@@ -293,7 +309,6 @@ SV.theme = {
       smokeSec: 2.2,         // abgerissener Stoff verweht so lange im Wasser
       habitat: 0.14,         // Helligkeit der Umgebung (dieselbe Gattung, fern und gedaempft)
       spores: 48,            // Sporen: Kantenlaenge (48 = 2304 Stueck)
-      nerve: 0.9, nerveSpeed: 0.55,   // Nervenimpuls je Schlag: Staerke, Tempo
       size: [0.34, 0.6],     // Groesse des Koerpers am Kapitelanfang und -ende
       sparse: 0.16,          // Abzug fuer leere Stationen (mal life.sparse)
       frontEase: 1.5,        // Front einer neuen Gattung im Koerper: Beschleunigung
@@ -450,6 +465,7 @@ SV.theme = {
     orgMood: 'auto',   // Stimmung: auto | none | funky | deep | hard | atmo | intro
     orgLife: 0.5,      // Lebendigkeit: wie schnell sich Kapitel abloesen
     orgSurprise: 0.4,  // Ueberraschung: wie oft Pointen kommen (0 = nie)
+    orgBeat: 0.7,      // Beat-Reaktion: 0 = Koerper ignoriert den Schlag, 1 = so stark wie moeglich
     orgHold: false,    // Halten: aktuelle Gattung bleibt
     orgChapterMin: 0,  // Kapitellaenge in Minuten (0 = automatisch nach Phase und Lebendigkeit)
     orgPhaseMin: 3,    // Folgt Musik: eine Phase dauert mindestens so viele Minuten

@@ -84,7 +84,7 @@ float formField(vec2 p){
 
   const DRIVE = `
 uniform sampler2D uV;
-uniform vec4 uBase;    // Grundstroemung, Kick, Unruhe, Koernung
+uniform vec4 uBase;    // Grundstroemung, Kick, Unruhe, Drall des Schlags
 uniform vec2 uHeart;
 float psi(vec2 p){ float t = uTime * 0.09; return vnoise(mat2(0.83, 0.56, -0.56, 0.83) * p * 1.5 + vec2(t, -t * 0.7)) + 0.4 * vnoise(mat2(0.38, 0.92, -0.92, 0.38) * p * 3.7 + vec2(-t * 1.3, t) + 9.0); }
 vec2 drive(vec2 p){
@@ -92,6 +92,7 @@ vec2 drive(vec2 p){
   vec2 v = vec2(psi(p + vec2(0.0, h)) - psi(p - vec2(0.0, h)), -psi(p + vec2(h, 0.0)) + psi(p - vec2(h, 0.0))) / (2.0 * h) * uBase.x;
   vec2 hd = p - uHeart;
   v += hd * uBase.y * exp(-dot(hd, hd) * 5.0);                 // Bass drueckt aus dem Herz nach aussen
+  v += vec2(-hd.y, hd.x) * uBase.w * exp(-dot(hd, hd) * 9.0);
   // Arme schieben Stoff: wo eine Spitze vorfliesst, stroemt es mit (und beim Zurueckziehen zurueck)
   for (int i = 0; i < ARMS; i++) if (uArm[i].w > 0.02) {
     vec2 tn; float s, f = arm(p, uArm[i], uArmB[i], tn, s);
@@ -186,7 +187,8 @@ void main(){
     mass: LIB + EV + FORM + `
 uniform sampler2D uW, uM, uLife;
 uniform float uLifeH;  // Lebewesen verdicken den Koerper: Beulen aus demselben Stoff statt aufgelegter Formen
-uniform vec4 uSize;    // Loecher (Aufloesung), Druckwelle: Weg seit dem Beat, Staerke; Rauschversatz
+uniform vec4 uSize;    // Loecher (Aufloesung), Woelbung der Druckwelle, Schlag 0..1 (Umriss folgt schneller), Rauschversatz
+uniform vec4 uWv, uWa; // vier Druckwellen: Radius, Staerke
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
   vec2 q = toUV(p - texture2D(uW, uv).xy * uDt);
@@ -202,7 +204,7 @@ void main(){
   S += (fbm(rp * 2.6 + vec2(t, -t * 0.8) + uSize.w) - 0.5) * 0.15;
   S -= uSize.x * smoothstep(0.3, 0.62, fbm(rp * 5.0 - t * 2.0)) * 0.34;
   float tgt = smoothstep(-0.012, 0.012, S);
-  float rate = tgt > m ? 2.6 : 1.5;
+  float rate = (tgt > m ? 2.6 : 1.5) + 16.0 * uSize.z;
   float hold = 0.0;
   if (uEt.w > 0.001) {
     float f = ph(p) - uEt.y;
@@ -229,11 +231,12 @@ void main(){
   vec4 s1 = texture2D(uM, q + px), s2 = texture2D(uM, q - px), s3 = texture2D(uM, q + vec2(px.x, -px.y)), s4 = texture2D(uM, q + vec2(-px.x, px.y));
   float hn = 0.25 * (s1.y + s2.y + s3.y + s4.y)
     , hw = 0.25 * (texture2D(uM, q + vec2(px.x, 0.0) * 1.6).y + texture2D(uM, q - vec2(px.x, 0.0) * 1.6).y + texture2D(uM, q + vec2(0.0, px.y) * 1.6).y + texture2D(uM, q - vec2(0.0, px.y) * 1.6).y);
-  float wave = exp(-sq((length(p - uCore[0].xy) - uSize.y) / 0.09)) * uSize.z;
-  float ht = sqrt(clamp(dome + 0.03, 0.0, 0.36) / 0.36) * (0.86 + 0.28 * fbm2(rp * 4.0 + 3.0 + t)) + wave * 0.16 + 0.10 * uLifeH * smoothstep(0.1, 0.9, max(lfv.r, lfv.g));
+  vec4 wd = (vec4(length(p - uCore[0].xy)) - uWv) / 0.08;
+  float wave = dot(exp(-wd * wd), uWa) * uSize.y;
+  float ht = sqrt(clamp(dome + 0.03, 0.0, 0.36) / 0.36) * (0.86 + 0.28 * fbm2(rp * 4.0 + 3.0 + t)) + wave + 0.10 * uLifeH * smoothstep(0.1, 0.9, max(lfv.r, lfv.g));
   ht = max(ht, 0.22) * smoothstep(0.1, 0.75, m);
   float h = mix(c.y, mix(hn, hw, 0.5), min(0.6, uDt * 18.0));   // Mitte bleibt beteiligt, sonst entstehen Rippen
-  h += (ht - h) * min(1.0, uDt * 6.0);
+  h += (ht - h) * min(1.0, uDt * (6.0 + 18.0 * min(1.0, uSize.z + dot(uWa, vec4(0.5)))));
   gl_FragColor = vec4(clamp(m, 0.0, 1.0), clamp(h, 0.0, 1.0), 0.0, 1.0);
 }`,
 
@@ -377,6 +380,7 @@ attribute vec2 a;
 uniform sampler2D uS, uC, uW, uX, uM;
 vec2 G(vec2 uv){ return (uv - 0.5) / ${GUARD_S} + 0.5; }
 uniform float uH, uAsp, uAmt, uTimeS;
+uniform vec4 uHeart, uBt;
 varying vec4 vA; varying vec3 vC; varying vec2 vD;
 float d2(vec2 c){ return c.x + c.y / 255.0; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -387,6 +391,7 @@ void main(){
   float age = fract((uTimeS + h2 * 50.0) / L);
   float z = 0.5 + 1.7 * h3 * h3 * h3;                          // Tiefe: wenige nah und gross, viele fern und klein
   float fade = smoothstep(0.0, 0.12, age) * smoothstep(1.0, 0.6, age);
+  vec2 hv = uHeart.xy / vec2(uAsp, 1.0);
   float on = step(0.004, q.x + q.y) * step(hash(a * 17.0 + 0.7), uAmt);
   vec2 v = texture2D(uW, G(q)).xy;
   float sp = min(1.0, length(v) * 2.2);
@@ -400,11 +405,12 @@ void main(){
   vA = vec4(fade * on * hid * (0.3 + 0.7 * z / 2.0) * (1.0 - 0.75 * blur), blur, min(heat, 1.0), sp);
   vD = v / max(length(v), 1e-4);
   gl_PointSize = on * fade > 0.001 ? max(2.0, size * (1.0 + 1.6 * sp)) : 0.0;
-  gl_Position = on > 0.5 ? vec4((q - 0.5) * (1.0 + (z - 1.0) * 0.06) * 2.0, 0.0, 1.0) : vec4(3.0, 3.0, 0.0, 1.0);
+  gl_Position = on > 0.5 ? vec4((hv + (q - 0.5 - hv) * (1.0 + uBt.x * (0.6 + 0.6 * z))) * (1.0 + (z - 1.0) * 0.06) * 2.0, 0.0, 1.0) : vec4(3.0, 3.0, 0.0, 1.0);
 }`,
     sporeFS: `
 varying vec4 vA; varying vec3 vC; varying vec2 vD;
 uniform vec3 uC2, uLight;
+uniform vec4 uBt;
 void main(){
   vec2 q = (gl_PointCoord - 0.5) * vec2(2.0, -2.0);
   vec2 r = vec2(dot(q, vD), dot(q, vec2(-vD.y, vD.x)) * (1.0 + 1.6 * vA.w));    // schnell = laenglich
@@ -415,7 +421,7 @@ void main(){
   float dif = 0.35 + 0.65 * max(0.0, dot(n, uLight));
   float spec = pow(max(0.0, dot(n, normalize(uLight + vec3(0.0, 0.0, 1.0)))), 24.0) * (1.0 - vA.y);
   vec3 c = mix(vC, uC2, 0.25) * dif + spec * 0.9 + vA.z * (mix(uC2, vec3(1.0, 0.9, 0.75), 0.6));
-  gl_FragColor = vec4(c * ball * vA.x, ball * vA.x * 0.6);
+  gl_FragColor = vec4(c * uBt.y * ball * vA.x, ball * vA.x * 0.6);
 }`,
 
     /* Beleuchtung: ein Koerper mit nasser Haut, ein Licht fuer alles. */
@@ -424,7 +430,9 @@ uniform sampler2D uX, uM, uC, uLife, uG;
 uniform vec2 uMPx, uLPx;
 uniform vec3 uC0, uC1, uC2, uLight;
 uniform vec4 uSh;      // Lebewesen-Relief, Schillern, Klarheit (3D-Gattungen), Hoehen
-uniform vec4 uNerv;    // Nervenimpuls: Weg seit dem Beat, Staerke, Herz x, y
+uniform vec4 uHeart;   // Kern x, y
+uniform vec4 uBt;      // Schlag: Bildruck, Helligkeit, Lichtstoss, Leuchten der Wellen
+uniform vec4 uWv, uWa; // vier Druckwellen: Radius, Staerke
 uniform sampler2D uStat;   // 1 x 1: mittlere Helligkeit des Pigments, Anteil des Koerpers am Bild
 vec4 M(vec2 uv){ return texture2D(uM, G(uv)); }
 float LF(vec2 uv){ vec3 l = texture2D(uLife, uv).rgb; return smoothstep(0.08, 0.75, max(l.r, l.g)); }
@@ -437,7 +445,7 @@ vec3 env(vec3 r){                                        // weiche Lichtkammer i
   return c;
 }
 void main(){
-  vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
+  vec2 hv = toUV(uHeart.xy), uv = hv + (gl_FragCoord.xy * uPx - hv) / (1.0 + uBt.x), p = toP(uv);   // Ruck: alles kommt gemeinsam naeher
   vec4 mm = M(uv), x = texture2D(uX, G(uv));
   float gain = clamp(0.36 / (texture2D(uStat, vec2(0.5)).x + 0.05), 0.5, 2.2);     // Belichtung: jede Gattung aehnlich hell
   float m = mm.x, h = mm.y;
@@ -461,7 +469,7 @@ void main(){
   float pl = lum(pig), ps = 1.0 - min(pig.r, min(pig.g, pig.b)) / max(max(pig.r, max(pig.g, pig.b)), 1e-3);
   pig = mix(pig, pl * mix(uC1, uC2, big) / max(0.25, lum(mix(uC1, uC2, big))), 0.65 * (1.0 - smoothstep(0.25, 0.75, ps)) * soft);   // blasse Gattungen nehmen die Farbe der Stimmung an
   // Farbe laeuft vom Kern zu den Spitzen: ein Wesen, zwei Toene
-  float tip = smoothstep(0.08, 0.62, length(p - uNerv.zw) + (big - 0.5) * 0.3);
+  float tip = smoothstep(0.08, 0.62, length(p - uHeart.xy) + (big - 0.5) * 0.3);
   vec3 two = mix(uC1, uC2, tip);
   pig = mix(pig, lum(pig) * two / max(0.22, lum(two)), 0.5 * soft);
   vec3 tissue = mix(uC1, uC2, smoothstep(0.35, 0.7, big)) * (0.035 + 0.10 * h) + uC0 * 0.08;
@@ -487,9 +495,11 @@ void main(){
   }
   // Nervenimpuls: laeuft mit jedem Schlag vom Herz durch die Adern, nicht als Ring ueber das Bild
   float vein = pow(1.0 - abs(2.0 * vnoise((p + x.xy) * 5.5 + 2.0 * big) - 1.0), 7.0);
-  float way = length(p - uNerv.zw) * (0.7 + 0.8 * big);
-  float imp = exp(-sq((way - uNerv.x) / 0.11)) * uNerv.y;
-  body += mix(uC2, vec3(1.0), 0.25) * imp * (vein * 0.9 + lf * uSh.x * 0.35) * soft;
+  float way = length(p - uHeart.xy) * (0.7 + 0.8 * big);
+  vec4 wd = (vec4(way) - uWv) / 0.10;
+  float imp = dot(exp(-wd * wd), uWa) * uBt.w;
+  body += mix(uC2, vec3(1.0), 0.25) * imp * (vein * 0.9 + lf * uSh.x * 0.35 + 0.10) * soft;
+  body = body * uBt.y + two * uBt.z * (0.10 + 0.5 * h * h + 0.5 * rim) * soft;      // Lichtstoss kommt aus dem dicken Kern und durch die duennen Raender
   // Umgebung: Wasser, das vom Koerper beleuchtet wird, mit seinem Schatten und verwehtem Pigment
   vec3 glow = texture2D(uG, uv).rgb;
   float sh = M(uv + uLight.xy * 0.035 / vec2(uAsp, 1.0)).y;
@@ -497,7 +507,7 @@ void main(){
   // Wasser: ruhiges Lichtnetz, das um den Koerper heller wird
   vec2 cp = p * 3.2 + x.xy * 2.0 + vec2(fbm2(p * 2.0 + uTime * 0.12), fbm2(p * 2.0 - uTime * 0.1 + 5.0)) * 2.2;
   float net = pow(1.0 - abs(2.0 * vnoise(cp + uTime * 0.05) - 1.0), 6.0) + 0.6 * pow(1.0 - abs(2.0 * vnoise(cp * 1.9 - uTime * 0.07 + 3.0) - 1.0), 6.0);
-  vec3 water = net * (mix(uC1, uC2, dust) * 0.10 + glow * 0.6) + uC0 * (0.28 + 0.6 * dust) + mix(uC1, uC2, dust) * (0.02 + 0.13 * dust * dust) + glow * (0.2 + 0.9 * dust * dust) + texture2D(uC, uv).rgb * gain * 1.2;
+  vec3 water = net * (mix(uC1, uC2, dust) * (0.10 + 0.5 * imp) + glow * 0.6) + uC0 * (0.28 + 0.6 * dust) + mix(uC1, uC2, dust) * (0.02 + 0.13 * dust * dust) + glow * (0.2 + 0.9 * dust * dust) + texture2D(uC, uv).rgb * gain * 1.2;
   water *= 1.0 - 0.5 * smoothstep(0.05, 0.5, sh);
   vec3 col = mix(water, body, inside);
   // Glut: Teil des Stoffs, wandert und kuehlt mit ihm ab

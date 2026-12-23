@@ -512,6 +512,7 @@
       slider('inOrgChapter', 'oOrgChapter', 'orgChapterMin', v => v === 0 ? 'automatisch' : '~' + v + ' min');
       slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => 'mind. ' + v + ' min');
       slider('inOrgGrowth', 'oOrgGrowth', 'orgGrowth', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+      slider('inOrgBeat', 'oOrgBeat', 'orgBeat', v => v === 0 ? 'aus' : v >= 0.995 ? 'maximal' : Math.round(v * 100) + ' %');
       slider('inOrgLifeLayer', 'oOrgLifeLayer', 'orgLifeLayer', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       SV._mmss = mmss;
       slider('inOrgLife', 'oOrgLife', 'orgLife', v => v < 0.15 ? 'gemächlich' : v > 0.85 ? 'quirlig' : Math.round(v * 100) + ' %');

@@ -42,7 +42,7 @@ window.SV = window.SV || {};
       this.armBuf = new Float32Array(ARMS * 4); this.armBufB = new Float32Array(ARMS * 4); this.coreBuf = new Float32Array(9);
       this.pos = [0, 0]; this.img = [0, 0]; this.core = 0; this.age = 0; this.buds = [{ t: -8 }, { t: -20 }]; this.split = null; this.grow = 0; this.wait = 0; this.sp = 1; this.statK = 0;
       this.nw = { x: 0, y: 0, t: 0, T: 8, on: false };
-      this.size = 0.4; this.holes = 0; this.pre = 0; this.preS = 0; this.nerv = 9; this.nervAmp = 0; this.kick = 0; this.high = 0;
+      this.size = 0.4; this.holes = 0; this.pre = 0; this.preS = 0; this.kick = 0; this.high = 0; this.beat = new SV.BeatDriver(); this.lean = [0, 0];
       this.heart = [0, 0]; this.light = 0; this.init = true; this.resetNew = false;
     }
 
@@ -67,14 +67,14 @@ window.SV = window.SV || {};
       const DR = EVU.concat(FRM, ['uV', 'uBase', 'uHeart']);
       this.p = {
         advect: P(B.advect, DR), diverge: P(B.diverge, ['uV']), jacobi: P(B.jacobi, ['uP', 'uD', 'uK']), project: P(B.project, ['uP', 'uV']),
-        total: P(B.total, DR), mass: P(B.mass, EVU.concat(FRM, ['uW', 'uM', 'uLife', 'uLifeH', 'uSize'])),
+        total: P(B.total, DR), mass: P(B.mass, EVU.concat(FRM, ['uW', 'uM', 'uLife', 'uLifeH', 'uSize', 'uWv', 'uWa'])),
         aux: P(B.aux, EVU.concat(['uW', 'uX', 'uM', 'uNew', 'uAuxP'])),
         pigment: P(B.pigment, ['uW', 'uX', 'uM', 'uC', 'uSa', 'uSb', 'uPig', 'uTwo', 'uHab', 'uImg']),
         lifeAdv: P(B.lifeAdv, ['uW', 'uL', 'uLG']), spores: P(B.spores, ['uW', 'uX', 'uM', 'uS', 'uLife', 'uSp']),
-        shade: P(B.shade, ['uX', 'uM', 'uC', 'uLife', 'uG', 'uMPx', 'uLPx', 'uC0', 'uC1', 'uC2', 'uLight', 'uSh', 'uNerv', 'uStat']),
+        shade: P(B.shade, ['uX', 'uM', 'uC', 'uLife', 'uG', 'uMPx', 'uLPx', 'uC0', 'uC1', 'uC2', 'uLight', 'uSh', 'uHeart', 'uBt', 'uWv', 'uWa', 'uStat']),
         stat: P(B.stat, ['uC', 'uM', 'uOld', 'uK']),
         blur: P(B.blur, ['uC', 'uDir']),
-        dots: this.R._rawProgram(B.sporeFS, ['uS', 'uC', 'uW', 'uX', 'uM', 'uH', 'uAsp', 'uAmt', 'uTimeS', 'uC2', 'uLight'], B.sporeVS)
+        dots: this.R._rawProgram(B.sporeFS, ['uS', 'uC', 'uW', 'uX', 'uM', 'uH', 'uAsp', 'uAmt', 'uTimeS', 'uC2', 'uLight', 'uHeart', 'uBt'], B.sporeVS)
       };
       const gl = this.gl, N = this.C.spores, ids = new Float32Array(N * N * 2);
       for (let i = 0; i < N * N; i++) { ids[i * 2] = (i % N + 0.5) / N; ids[i * 2 + 1] = (Math.floor(i / N) + 0.5) / N; }
@@ -185,13 +185,17 @@ window.SV = window.SV || {};
 
     /* Gestalt weiterfuehren: Kern wandert und waechst, Arme fliessen vor und zurueck, Knospen loesen sich und verschmelzen wieder */
     _form(dt, b, q) {
-      const C = this.C.form, asp = this.asp, R = Math.random, u = b.g || 0;
+      const C0 = this.C, C = C0.form, asp = this.asp, R = Math.random, u = b.g || 0;
       const sp = lerp(0.65, 1.45, q.energy) * clamp(q.speed, 0.4, 1.8), d = dt * sp;
       if (this.wait > 0) {
         this.wait -= dt;
         if (this.wait <= 0 && this.jump) { this.pos = this.at.slice(); this.jump = false; }
       }
       const live = this.wait <= 0;
+      // Schlag: Kern schwillt, Koerper wippt, Arme schnellen im Wechsel vor (gerade Schlaege die einen, ungerade die anderen)
+      const BC = C0.beat, bt = this.beat, K = bt.k, punch = 1 + K * (BC.core * bt.hit - BC.wind * bt.wind);
+      this.lean = [K * BC.dance * bt.sway, -K * BC.dance * (0.7 * bt.hit - 0.5 * bt.wind)];
+      const ox = this.lean[0], oy = this.lean[1];
       if (live) this.age += d;
       this.roam = (this.roam || 0) + d;
       const tw = this.roam * 0.11, roam = sst(this.age / 14);
@@ -246,17 +250,21 @@ window.SV = window.SV || {};
         }
         A.v += ((A.len - l0) / Math.max(1e-3, dt) - A.v) * (1 - Math.exp(-dt / 0.2));
         // Ansatz: Kern oder Stelle auf dem Elternarm
-        let x = this.pos[0], y = this.pos[1], a = A.a + 0.16 * Math.sin(this.roam * 0.23 + A.ph) + (sub ? 0 : this.roam * 0.012);
+        const mine = i % 2 === bt.on ? 1 : 0.3, hB = A.hb || 0;
+        A.hb = hB + (mine * bt.hit - hB) * (1 - Math.exp(-dt / 0.03));
+        const reachB = 1 + K * (BC.arms * A.hb - 0.5 * BC.wind * bt.wind), swing = K * BC.whip * A.hb * (i % 4 < 2 ? 1 : -1);
+        let x = this.pos[0] + ox, y = this.pos[1] + oy, a = swing + A.a + 0.16 * Math.sin(this.roam * 0.23 + A.ph) + (sub ? 0 : this.roam * 0.012);
         if (sub && A.par >= 0) {
           const P = this.arms[A.par], X = P.shown * A.at, dx = Math.cos(P.dir), dy = Math.sin(P.dir), c = P.curl * X * X;
           x = P.x + dx * X - dy * c; y = P.y + dy * X + dx * c; a += P.dir + Math.atan(2 * P.curl * X);
         }
-        A.x = x; A.y = y; A.dir = a; A.shown = A.len * fold;
-        this.armBuf.set([x, y, a, A.shown], i * 4); this.armBufB.set([A.curl, A.w * (sub ? 1 : 1 - 0.15 * this.preS), A.v, A.ph], i * 4);
+        A.x = x; A.y = y; A.dir = a; A.shown = A.len * fold * reachB;
+        this.armBuf.set([x, y, a, A.shown], i * 4); this.armBufB.set([A.curl, A.w * (sub ? 1 : 1 - 0.15 * this.preS) * (1 + 0.3 * K * A.hb), A.v + A.shown * K * BC.arms * (A.hb - hB) / Math.max(1e-3, dt) * 0.5, A.ph], i * 4);
       });
 
       // Kern und Knospen. Eine Knospe schnuert sich ab, zieht einen Bogen und wird wieder aufgenommen.
-      this.coreBuf.fill(0); this.coreBuf.set([this.pos[0], this.pos[1], this.core], 0);
+      this.coreBuf.fill(0); const core = this.core * punch, cx = this.pos[0] + ox, cy = this.pos[1] + oy;
+      this.coreBuf.set([cx, cy, core], 0);
       this.buds.forEach((o, i) => {
         if (live && !this.split) o.t += d;
         const T = o.T || 22;
@@ -264,13 +272,13 @@ window.SV = window.SV || {};
         if (o.t <= 0) return;
         if (!o.r) { o.a = R() * 6.28; o.w = 0.15; o.r = 0.08; o.d = 0.42; }
         const k = o.t / T, D = (o.d + this.core * 0.5) * sst(Math.min(k / 0.45, (1 - k) / 0.4)) * fold, a = o.a + o.w * o.t;
-        this.coreBuf.set([this.pos[0] + Math.cos(a) * D * 1.25, this.pos[1] + Math.sin(a) * D * 0.85, o.r * sst(Math.min(k, 1 - k) / 0.12)], 3 + i * 3);
+        this.coreBuf.set([cx + Math.cos(a) * D * 1.25 * punch, cy + Math.sin(a) * D * 0.85 * punch, o.r * punch * sst(Math.min(k, 1 - k) / 0.12)], 3 + i * 3);
       });
       const S = this.split;
       if (S) {   // Teilung: zwei gleich grosse Koerper, die auseinandergehen und spaeter wieder verschmelzen
         S.t += dt;
         const T = 17, k = S.t / T, D = 0.44 * sst(Math.min(S.t / 5, (T - S.t) / 6)), dx = Math.cos(S.a), dy = Math.sin(S.a);
-        this.coreBuf.set([this.pos[0] - dx * D, this.pos[1] - dy * D, this.core, this.pos[0] + dx * D, this.pos[1] + dy * D, this.core * sst(Math.min(k, 1 - k) / 0.1), 0, 0, 0]);
+        this.coreBuf.set([cx - dx * D, cy - dy * D, core, cx + dx * D, cy + dy * D, core * sst(Math.min(k, 1 - k) / 0.1), 0, 0, 0]);
         for (let i = 0; i < ARMS; i++) if (this.arms[i].par < 0) { const g = Math.cos(this.arms[i].dir - S.a) > 0 ? 1 : -1; this.armBuf[i * 4] += g * dx * D; this.armBuf[i * 4 + 1] += g * dy * D; this.arms[i].x += g * dx * D; this.arms[i].y += g * dy * D; }
         if (S.t > T) { this.split = null; this.buds.forEach((o, i) => { o.t = -8 - 10 * i; }); }
       }
@@ -318,11 +326,14 @@ window.SV = window.SV || {};
       this.dt = dt = Math.min(dt, 0.066);
       this._alloc(W, H, asp);
       this._state(b, dt);
+      this.beat.update(dt, q.raw, b.beat || 0, q.idle, q.gate);
       this._form(dt, b, q);
       this.time += dt * lerp(0.6, 1.5, q.energy) * q.speed;
       const base = C.flow * lerp(0.6, 1.5, q.energy) * q.speed * (1 + 0.5 * b.tension);
-      this.kick += (q.pulse * q.kick * C.kick - this.kick) * (1 - Math.exp(-dt / 0.06));
-      const drv = (u, gl) => { gl.uniform4f(u.uBase, base, this.kick, C.vorticity, 0); gl.uniform2f(u.uHeart, this.heart[0], this.heart[1]); };
+      const bt = this.beat, BC = C.beat, K = bt.k;
+      this.kick = K * (BC.push * bt.hit * bt.hit - 0.5 * bt.wind);
+      const swirl = K * BC.swirl * bt.hit * bt.hit * bt.dir;
+      const drv = (u, gl) => { gl.uniform4f(u.uBase, base, this.kick, C.vorticity, swirl); gl.uniform2f(u.uHeart, this.heart[0], this.heart[1]); };
       const swap = a => a.reverse();
       this._pass(p.advect, this.V[1], { uV: this.V[0] }, drv); swap(this.V);
       this._pass(p.diverge, this.D, { uV: this.V[0] });
@@ -333,7 +344,8 @@ window.SV = window.SV || {};
       for (let i = 0; i < steps; i++) {
         this._pass(p.mass, this.M[1], { uW: this.W, uM: this.M[0], uLife: q.lifeTex || this.S[0] }, (u, gl) => {
           gl.uniform1f(u.uLifeH, q.lifeTex ? q.life : 0);
-          gl.uniform4f(u.uSize, this.holes, this.nerv, this.nervAmp * Math.exp(-this.nerv * 1.2) * (0.4 + q.kick), 11);
+          gl.uniform4f(u.uSize, this.holes, BC.bump, K * Math.max(bt.hit, bt.wind), 11);
+          gl.uniform4fv(u.uWv, bt.r); gl.uniform4fv(u.uWa, bt.a);
         }); swap(this.M);
       }
       this._pass(p.aux, this.X[1], { uW: this.W, uX: this.X[0], uM: this.M[0] }, (u, gl) => {
@@ -350,26 +362,29 @@ window.SV = window.SV || {};
       const M = this.M[0], X = this.X[0], swap = a => a.reverse(), solid = q.solid;
       this._pass(p.pigment, this.C2[1], { uW: this.W, uX: X, uM: M, uC: this.C2[0], uSa: sceneA, uSb: this.sceneB }, (u, gl) => {
         gl.uniform2f(u.uImg, this.img[0] * (1 - solid), this.img[1] * (1 - solid));
-        gl.uniform4f(u.uPig, lerp(lerp(C.soak[0], C.soak[1], q.trail), 0.05, solid), lerp(1, 0.08, solid), C.smokeSec, solid);
+        gl.uniform4f(u.uPig, lerp(lerp(C.soak[0], C.soak[1], q.trail), 0.05, solid) * (1 - 0.6 * this.beat.k), lerp(1, 0.08, solid), C.smokeSec, solid);
         gl.uniform1f(u.uTwo, two ? 1 : 0); gl.uniform1f(u.uHab, lerp(C.habitat, 0.8, solid));
       }); swap(this.C2);
       const t0 = this.sporeT || 0; this.sporeT = t0 + dt;
       const sp = this.ev && this.ev.k === 6 ? Math.min(1, this.ev.u * 2) * this.ev.act : 0;
       this._pass(p.spores, this.S[1], { uW: this.W, uX: X, uM: M, uS: this.S[0], uLife: life }, (u, gl) => gl.uniform4f(u.uSp, sp, t0, this.sporeT, Math.random() * 50)); swap(this.S);
 
-      // ein Licht fuer alles, wandert langsam; Schlag setzt einen Nervenimpuls ab
+      // ein Licht fuer alles, wandert langsam und springt mit dem Schlag weiter
       this.light += dt * 0.13 * q.speed;
-      const lx = 0.62 * Math.cos(this.light + 2.2), ly = 0.45 + 0.25 * Math.sin(this.light * 0.7), ll = Math.hypot(lx, ly, 0.75);
+      const bt = this.beat, BC = C.beat, K = bt.k, lamp = bt.lamp;
+      const lx = 0.62 * Math.cos(this.light + 2.2 + lamp), ly = 0.45 + 0.25 * Math.sin(this.light * 0.7 + lamp * 1.3), ll = Math.hypot(lx, ly, 0.75);
       const L = [lx / ll, ly / ll, 0.75 / ll];
-      if (q.beat) { this.nerv = 0; this.nervAmp = q.level * C.nerve; }
-      this.nerv += dt * C.nerveSpeed * (0.35 + 1.1 * this.nerv);     // startet langsam, wird schneller
+      const beat = u => {   // Bildruck, Helligkeit, Wellenleuchten
+        gl.uniform4f(u.uHeart, this.heart[0], this.heart[1], 0, 0);
+        gl.uniform4f(u.uBt, K * BC.zoom * (bt.hit - 0.35 * bt.wind) * (1 - 0.5 * solid), lerp((1 - K * BC.dark) * (1 + K * BC.flare * bt.light), 1, solid), K * bt.light, BC.wave);
+      };
       this.high += (q.high - this.high) * (1 - Math.exp(-dt / 0.08));
       const col = (u, gl) => { gl.uniform3fv(u.uC0, pal[0]); gl.uniform3fv(u.uC1, pal[1]); gl.uniform3fv(u.uC2, pal[2]); gl.uniform3fv(u.uLight, L); };
       this._pass(p.stat, this.Q[1], { uC: this.C2[0], uM: M, uOld: this.Q[0] }, (u, gl) => gl.uniform1f(u.uK, this.statK < 1 ? 1 : 1 - Math.exp(-dt / C.exposeSec))); swap(this.Q); this.statK++;
       this._pass(p.shade, out, { uX: X, uM: M, uC: this.C2[0], uLife: life, uG: this.G[0], uStat: this.Q[0] }, (u, gl) => {
         col(u, gl);
         gl.uniform2f(u.uMPx, 1 / M.w, 1 / M.h); gl.uniform2f(u.uLPx, 1 / life.w, 1 / life.h);
-        gl.uniform4f(u.uSh, q.life, q.film, solid, this.high); gl.uniform4f(u.uNerv, this.nerv, this.nervAmp * Math.exp(-this.nerv * 1.2), this.heart[0], this.heart[1]);
+        gl.uniform4f(u.uSh, q.life, q.film, solid, this.high); beat(u); gl.uniform4fv(u.uWv, bt.r); gl.uniform4fv(u.uWa, bt.a);
       });
       // Sporen: gehoeren zum Stoff (Farbe, Licht, Stroemung), liegen aber in eigener Tiefe
       const amt = q.spores > 0 ? clamp(q.spores * (1 + (this.ev ? this.ev.Q.heat * this.ev.act : 0)) + sp * 0.8, 0, 1) : 0;
@@ -379,7 +394,7 @@ window.SV = window.SV || {};
         gl.bindBuffer(gl.ARRAY_BUFFER, this.ids);
         gl.enableVertexAttribArray(pr.a); gl.vertexAttribPointer(pr.a, 2, gl.FLOAT, false, 0, 0);
         [['uS', this.S[0]], ['uC', this.C2[0]], ['uW', this.W], ['uX', X], ['uM', M]].forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(u[n], i); });
-        gl.uniform1f(u.uH, out.h); gl.uniform1f(u.uAsp, this.asp); gl.uniform1f(u.uAmt, amt); gl.uniform1f(u.uTimeS, this.sporeT);
+        beat(u); gl.uniform1f(u.uH, out.h); gl.uniform1f(u.uAsp, this.asp); gl.uniform1f(u.uAmt, amt); gl.uniform1f(u.uTimeS, this.sporeT);
         gl.uniform3fv(u.uC2, pal[2]); gl.uniform3fv(u.uLight, L);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.drawArrays(gl.POINTS, 0, N * N);

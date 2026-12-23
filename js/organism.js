@@ -563,6 +563,11 @@ window.SV = window.SV || {};
       };
       const view = Object.assign({}, s);
       view.styleP = sp;
+      // Beat-Reaktion: unten zaehlt noch, wie treibend Station und Stimmung sind, ganz oben schlaegt jede Phase voll zu
+      const bk = s.orgBeat == null ? 0.7 : s.orgBeat;
+      const beatK = bk * lerp(clamp(prof.kick * mm.kickF, 0, 1), 1, bk * bk * bk) * (1 - 0.9 * pv('still')) * (1 - 0.7 * pv('breath'));
+      view.reactivity = lerp(s.reactivity == null ? 0.3 : s.reactivity, 1, 0.8 * beatK);   // auch das Bild der Gattung folgt direkter
+      sp.kick *= 0.5 + bk;
       view.saturation = (s.saturation == null ? 1 : s.saturation) * prof.sat * mm.satF * (1 + this.g.sat) * (1 - 0.3 * tension) * (1 + 0.3 * this.bloom);
       view.hue = (s.hue || 0) + mm.hue + this.g.hue;
       view.accentHue = 180 * pv('flip');
@@ -586,7 +591,7 @@ window.SV = window.SV || {};
       // Koerper: Groesse waechst ueber das Kapitel, am Ende Loecher (Aufloesung) oder Schwungholen (Ereignis)
       const BD = O.body, growAmt = SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth);
       view.body = {
-        n: this.ch.n, g: uu, x: o[0], y: o[1], T: this.ch.spread || 12, dis, pre: cres, next: this.plan, ev: this.event || null, tension,
+        n: this.ch.n, g: uu, x: o[0], y: o[1], T: this.ch.spread || 12, dis, pre: cres, beat: beatK, next: this.plan, ev: this.event || null, tension,
         size: lerp(BD.size[1], lerp(BD.size[0], BD.size[1], sstep(0, 0.7, uu)), growAmt) - BD.sparse * this.sparse - 0.45 * dis + 0.08 * this.bloom
       };
       view.life = {
