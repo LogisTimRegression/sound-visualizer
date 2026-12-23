@@ -20,6 +20,18 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 1. *Stage Manager mit erweitertem Bildschirm* (iPadOS 16.2+): Steuerpult öffnen, „Ausgabefenster öffnen“, den neuen Tab als eigenes Fenster auf den Beamer-Bildschirm ziehen. ⚠️ Noch nicht auf echter Hardware getestet.
 2. *Gespiegelt* (sicher): `?view=solo` öffnen. Tipp aufs Bild blendet die Steuerung ein, das Publikum sieht sie dann auch. Als Web-App zum Home-Bildschirm hinzufügen, dann ohne Safari-Leiste.
 
+## Steuerpult
+
+Alles liegt auf einem Bildschirm, die Seite scrollt nicht (Ausnahme: Handy quer). Reicht der Platz nicht, scrollt nur der betroffene Bereich.
+
+- **Links: Wer steuert das Bild?** *Von Hand* (Bild bleibt, bis du ein anderes antippst), *Autopilot* (wechselt im Takt, Taste A) oder *Organismus* (Taste D). Darunter steht nur, was dafür gebraucht wird: Musikstil und Modi mit Vorschaubild oder Partyphase, Stimmung und Verhalten des Organismus. Häkchen auf den Kacheln: Modus kommt von selbst dran.
+- **Mitte: Reiter** *Bild* (Reaktion, Ablauf, Effekte), *Ton* (Eingang, Pegel, Analyse), *Clips*, *System* (Bildschärfe, Leistung, Tasten, Version).
+- **Rechts, immer sichtbar:** Vorschau, Strobe, Blackout, Farbe und Licht.
+- **Regler**: Der ganze Balken ist die Griffläche. Maus: klicken oder ziehen. Finger: ziehen, der Wert startet beim alten Stand, Antippen verstellt nichts. Doppelklick setzt auf den Standard (feiner Strich am oberen Rand).
+- **?** in der Kopfzeile blendet Erklärungen ein. Fehler erscheinen als rote Zeile unter der Kopfzeile.
+- iPad hochkant: Vorschau und Farbe oben. Handy: ein Bereich, Reiterleiste unten.
+- Maße in `js/theme.js` unter `ui`. Die Vorschaubilder erzeugt `tools/thumbs.cjs` (nach neuen oder stark geänderten Modi neu laufen lassen).
+
 ## Offline-Fassung für den Rechner
 
 `node tools/standalone.mjs` baut `dist/Sound-Visualizer.html`: eine einzige Datei mit allem darin. Per Doppelklick in Chrome oder Edge öffnen, kein Internet und kein Server nötig. Ausgabefenster, eigene Clips und gespeicherte Regler funktionieren wie auf der Webseite. Die Datei aktualisiert sich nicht selbst, nach einem neuen Build neu erzeugen. `dist/` liegt nicht im Repo.
@@ -27,7 +39,7 @@ Steuerpult und Ausgabe synchronisieren sich über `BroadcastChannel` im selben B
 ## Modi und Charakter
 
 Organisch: Hyperraum (Endless Runner: Lichtbahn, Gitter-Tunnel, Sternstreifen), Galaxienflug (Galaxien kommen näher, man fliegt hindurch), Zellnebel (Membranen treiben aus der Mitte, gespiegelt, Fasern, Plasmakern), Plasmafasern (gespiegelte Lichtfäden aus dem Kern), Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
-Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
+Zeile „Auswahl“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:
 - **Reaktion** (Regler, Standard fließend): wie stark und schnell das Bild der Musik folgt. Fließend glättet den Audio-Einfluss über ~0,5 s, das Bewegungstempo folgt nur dem langsamen Pegel.
@@ -39,11 +51,11 @@ Schalter „Charakter“ im Steuerpult: Organisch / Gemischt / Geometrisch (Tast
 
 ## Organismus
 
-Karte „Organismus“ im Steuerpult, Schalter auch in der Modus-Karte (Taste D). Direkt starten: `?view=dashboard&org=1`. Ist der Organismus an, ersetzt er den Autopiloten. Bei aus läuft alles wie vorher.
+Im Steuerpult oben links „Organismus“ wählen (Taste D). Direkt starten: `?view=dashboard&org=1`. Ist der Organismus an, ersetzt er den Autopiloten. Bei aus läuft alles wie vorher.
 
 - **Gattungen statt Moduswechsel**: Jedes Kapitel (1,5 bis 6 Minuten) bekommt eine neue Gattung, also einen Modus. Sie wächst über viele Takte aus der alten heraus („Verwachsen“: keimt an zwei Stellen, wächst entlang organischer Adern, an der Wachstumsfront leuchtet eine Membran). Meist folgt eine verwandte Gattung (z. B. Zellnebel → Plasmafasern → Bio-Cyber), selten eine ferne (Mutation). Die letzten 4 Gattungen sind gesperrt.
 - **Partybogen** mit 7 Stationen: Ankommen (Disco, Pop-House), Einstimmen (Deep House), Aufbau (Tech House, Melodic), Peak (Techno, Trance), Rave (Hard Techno, DnB), Ausklang (Afterhour, dunkel), Chill-out (Ambient). Jede Station setzt Tempo, Pumpen/Wiegen, Psychedelik, Nachleuchten, Blitze, bevorzugte Gattungen und eine Farbgeschichte (Keimen, Wachsen, Blühen, Hochblüte, Ekstase, Welken, Ruhen). Zwischen den Stationen wird stufenlos gemischt.
-- **Steuerung der Phase**: *Folgt Musik* (Standard): Die Station kommt vor allem aus dem Tempo (Grenzen 116/122/126/136 BPM). Lautstärke im Vergleich zum bisherigen Abend schiebt um eine Station. Gewechselt wird höchstens eine Station je Schritt, nach 45 s Bestätigung und frühestens 3 min nach dem letzten Wechsel. Nach 6 min Peak/Rave gilt der Peak als erreicht, danach führt sinkende Energie in den Ausklang statt zurück zum Ankommen. *Abendverlauf*: läuft über die gewählte Dauer. *Von Hand*: Regler oder Stations-Knöpfe. Regler bewegen übernimmt immer von Hand.
+- **Steuerung der Phase**: *Folgt Musik* (Standard): Die Station kommt vor allem aus dem Tempo (Grenzen 116/122/126/136 BPM). Lautstärke im Vergleich zum bisherigen Abend schiebt um eine Station. Gewechselt wird höchstens eine Station je Schritt, nach 45 s Bestätigung und frühestens 3 min nach dem letzten Wechsel. Nach 6 min Peak/Rave gilt der Peak als erreicht, danach führt sinkende Energie in den Ausklang statt zurück zum Ankommen. *Abendverlauf*: läuft über die gewählte Dauer. *Fest*: Stations-Knopf antippen, die Phase bleibt dort.
 - **Stimmung** (Auto oder Knopf): Funky, Tief, Hart, Atmosphärisch, Introspektiv, aus Tempo, Pulssicherheit, Perkussivität, Anschlagsdichte, Klangfarbe und Energie über ~30 s erkannt. Gewechselt wird erst, wenn eine andere Stimmung 30 s deutlich vorne liegt. Sie färbt Farbton, Sättigung, Tempo, Wiegen/Pumpen und die Wahl der Gattungen.
 - **Spannungsbogen** je Kapitel: verengen, entsättigen, abdunkeln, schneller werden. Die Auflösung kommt auf dem Drop oder am Kapitelende: Farbe blüht auf, Partikel, neue Form. Ein steigender Pegel (Build-up) baut zusätzlich Spannung auf.
 - **Pointen** (Regler Überraschung, 0 = nie): etwa alle 3 bis 10 min, immer auf dem Taktanfang: Stillstand, Farbkippen, Spiegelwelt, Sturz, Luft anhalten, Sprung. Helligkeit ändert sich dabei über mindestens einen halben Beat, die Blitzgrenzen bleiben.
@@ -77,14 +89,14 @@ Karte „Organismus“ im Steuerpult, Schalter auch in der Modus-Karte (Taste D)
 
 ## Eigene Clips
 
-Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult ziehen. Die Dateien bleiben im Browser auf diesem Gerät, in voller Qualität, nichts wird hochgeladen und nichts kommt ins Repo. Nach Neuladen der Seite neu wählen.
+Reiter „Clips“ im Steuerpult: Ordner wählen, einzelne Clips laden oder Videos aufs Steuerpult ziehen. Die Dateien bleiben im Browser auf diesem Gerät, in voller Qualität, nichts wird hochgeladen und nichts kommt ins Repo. Nach Neuladen der Seite neu wählen.
 
 - **Clip-Modi** (erscheinen erst mit geladenen Clips, unabhängig vom Charakter): Gegenlicht (helle Stellen strahlen, Dunkles wirft Schatten), Farbwandel (Helligkeit in Stimmungsfarben, Nebeltextur, wandernde Konturen), Neonkontur (nur leuchtende Umrisse), Verflüssigt (verwirbelt, Farbkanäle getrennt, schillernd). Tasten H J K N.
-- **Als Hintergrund (Tiefe)** (Regler, Start 40 %): der laufende Clip liegt unter jedem Modus, abgedunkelt, in die Stimmungsfarben gezogen, bewegt sich langsamer als der Vordergrund.
-- **Clip-Modi einmischen** (Schalter, Standard aus): Clips sind optional. Aus = alle bisherigen Modi wie gehabt, geladene Clips warten. An = Clip-Modi kommen dazu, Anteil im Autopilot per Regler „Clip-Anteil“.
-- **Nur Clip-Modi**: Autopilot und Auswahl nur noch mit Clips.
+- **Verwendung**: Aus, Hintergrund (Standard), Einmischen oder Nur Clips. Taste X schaltet zwischen Aus und der letzten Wahl um.
+- **Hintergrund-Stärke** (Regler, Start 40 %): der laufende Clip liegt unter jedem Modus, abgedunkelt, in die Stimmungsfarben gezogen, bewegt sich langsamer als der Vordergrund.
+- **Einmischen**: Clip-Modi kommen zu den anderen dazu, Anteil per Regler „Anteil im Autopilot“. **Nur Clips**: Autopilot und Auswahl nur noch mit Clips.
 - Clip-Ende: kein harter Sprung an den Anfang, der Clip blendet in sich selbst von vorn über.
-- **Clip-Wechsel**: Autopilot wechselt den Clip alle n Takte auf dem Taktanfang, mit Überblendung. „Nächster“ oder Taste V wechselt sofort.
+- **Wechsel**: der Clip wechselt alle n Takte (oder aus) auf dem Taktanfang, mit Überblendung. „Nächster Clip“ oder Taste V wechselt sofort.
 - **Abspieltempo**, optional „Tempo folgt Musik“ (ruhig ×0,8 bis energisch ×1,25).
 - Querformat füllt das Bild, Hochformat (Handyvideos) füllt die Höhe und wird seitlich gespiegelt angesetzt.
 - **Clip-Ordner** (Chrome/Edge am Rechner): einmal „Clip-Ordner wählen“, der Browser merkt sich den Ordner. Beim nächsten Start „Ordner verbinden“ klicken (Freigabe), dann werden alle Videos daraus geladen. Safari/iPad: Einzelne Clips oder Drag-and-drop.
@@ -94,17 +106,17 @@ Karte „Clips“ im Steuerpult: „Clips laden“ oder Videos aufs Steuerpult z
 
 ## Sog: Ebenen und Zufall
 
-Karte „Sog“ im Steuerpult:
+Reiter „Bild“ im Steuerpult:
 - **Regenscheibe**: Tropfen rennen stockend über das Bild, brechen es, die Scheibe dazwischen ist leicht beschlagen. Liegt über jedem Modus.
 - **Partikel**: Ereignisse entlang einer durchgehenden Bahn, aus vielen feinen Körnern unterschiedlicher Größe (einzelne große, weiche Lichtpunkte), verteilt als Wolke, Ring, Spirale, Fächer oder Strom. Körner ploppen nacheinander auf und verflüchtigen sich je Ereignis anders: ausblenden, schrumpfen, funkeln, verwehen, von innen auflösen. Jeder 4. Beat erwartbar, dazu zufällig; manche säen beim Verblassen neue.
 - **Zufall**: 0 = berechenbar (Wechsel auf festen Phrasen, gleiche Übergangsdauer), 1 = überraschend (Dauer mal kurz, mal lang, Wechsel nach halber oder doppelter Phrase, Partikel-Schauer).
-- **Übergangstempo**: Faktor auf alle Übergangsdauern.
+- **Übergänge**: Faktor auf alle Übergangsdauern.
 
-Clips: Kamerafahrt im Takt (Zoom, Schwenk, Drehung, Pumpen auf dem Beat), Clip-Wechsel fließen entlang organischer Kanten ineinander (Regler „Clip-Übergang“). Gegenlicht: sechs Schattenformen, die alle paar Takte ineinander morphen.
+Clips: Kamerafahrt im Takt (Zoom, Schwenk, Drehung, Pumpen auf dem Beat), Clip-Wechsel fließen entlang organischer Kanten ineinander (Regler „Überblendung“). Gegenlicht: sechs Schattenformen, die alle paar Takte ineinander morphen.
 
 ## Stile
 
-Im Steuerpult unter „Stil“: **Auto**, Gemütlich (keine Musik / Hintergrund), Ambient, House, Techno, Schnell (DnB, Hardstyle).
+Im Steuerpult unter „Musikstil“: **Auto**, Gemütlich (keine Musik / Hintergrund), Ambient, House, Techno, Schnell (DnB, Hardstyle).
 
 - **Auto** erkennt den Stil aus Tempo, Puls-Sicherheit, Energie und Perkussivität (stabil nach ca. 5 s, Wechsel erst nach 6 s). Länger als 8 s leise oder still: Gemütlich.
 - Ein **fester Stil** grenzt die Tempo-Erkennung ein (z. B. Schnell: 150–190 BPM, verhindert halbe Tempi bei DnB) und setzt Farbwelt, Bewegungstempo, Blitze, Wiegen/Pumpen/Explosionen, Psychedelik-Anteil, Nachleuchten, Übergangsart und -dauer und welche Modi der Autopilot bevorzugt.
@@ -114,7 +126,7 @@ Im Steuerpult unter „Stil“: **Auto**, Gemütlich (keine Musik / Hintergrund)
 
 | Situation | Lösung |
 |---|---|
-| Spotify auf demselben Windows-Rechner | „Stereomix“ aktivieren (Sound-Einstellungen → Aufnahme) oder VB-Cable installieren; im Steuerpult als Quelle wählen |
+| Spotify auf demselben Windows-Rechner | „Stereomix“ aktivieren (Sound-Einstellungen → Aufnahme) oder VB-Cable installieren; im Reiter „Ton“ als Eingang wählen |
 | DJ-Pult / große Anlage | Booth- oder Rec-Out des Mixers über ein USB-Audiointerface an Laptop oder iPad (USB-C) |
 | Nichts davon | Eingebautes Mikrofon; Eingangsverstärkung runter, wenn der Pegel rot wird |
 
@@ -127,9 +139,9 @@ Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet
 
 ## Performance
 
-Bildqualität im Steuerpult (Karte Ausgabe): Weich 720p, Scharf 1080p (Standard), Maximal. Die Szene wird intern höchstens so groß gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
+Bildschärfe im Steuerpult (Reiter System): Weich 720p, Scharf 1080p (Standard), Maximal. Die Szene wird intern höchstens so groß gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
 
-**Leistungsstufen** (`js/perf.js`, Werte in `js/theme.js` unter `perf`): *Voll* für Rechner, *Leicht* für Tablets und Handys (automatisch erkannt), *Minimal* als Notbetrieb. Umschalten in der Karte Ausgabe oder per URL: `?perf=lite`, `?perf=mini`, `?perf=full`, `?perf=auto`. Bricht der Browser einen Start ab oder entzieht er die Grafik, startet die Seite beim nächsten Mal eine Stufe leichter (gilt eine Woche oder bis zur eigenen Wahl).
+**Leistungsstufen** (`js/perf.js`, Werte in `js/theme.js` unter `perf`): *Voll* für Rechner, *Leicht* für Tablets und Handys (automatisch erkannt), *Minimal* als Notbetrieb. Umschalten im Reiter System oder per URL: `?perf=lite`, `?perf=mini`, `?perf=full`, `?perf=auto`. Bricht der Browser einen Start ab oder entzieht er die Grafik, startet die Seite beim nächsten Mal eine Stufe leichter (gilt eine Woche oder bis zur eigenen Wahl).
 
 Modi werden erst übersetzt, wenn sie gebraucht werden. Bis der neue bereit ist, läuft das bisherige Bild weiter. Auf dem Rechner werden die übrigen Modi nach dem Start im Hintergrund vorbereitet. Kann ein Gerät einen Modus nicht, wird nur dieser übersprungen. Fehler beim Start stehen auf dem Bildschirm.
 
@@ -145,6 +157,7 @@ css/app.css       Oberfläche (Farben aus theme.js)
 js/perf.js        Leistungsstufe je Gerät, Schutz nach abgebrochenem Start
 js/audio.js       Eingang, Frequenzbänder, Onsets, BPM, Beat-Phase, Stimmung
 js/shaders.js     Modi als GLSL-Shader
+js/thumbs.js      Vorschaubilder der Modi (erzeugt mit tools/thumbs.cjs)
 js/clips.js       Eigene Videoclips (lokal), Überblendung, Abspieltempo
 js/renderer.js    WebGL, Überblendung, Blitze, Strobe, Paletten
 js/safety.js      Strobe-Stoß/Pause, Blitz-Begrenzung

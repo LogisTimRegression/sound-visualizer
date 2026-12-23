@@ -8,12 +8,14 @@ SV.theme = {
     text: '#e8e8ee', muted: '#8a8fa0', accent: '#7c5cff', accent2: '#00d4c8',
     danger: '#ff4d5e', warn: '#ffb020', ok: '#2ecc71',
     radius: '10px', font: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-    // Layout des Steuerpults: Karten fliessen in Spalten dieser Mindestbreite (Handy 1, iPad 2-3, Laptop 3-5)
-    colWidth: '300px', gap: '12px',
-    hdrH: '80px',            // Hoehe Kopfzeile + Abstaende; erster Bildschirm = Viewport minus diesen Wert
-    screenMin: '560px',      // Mindesthoehe des ersten Bildschirms (darunter wird gescrollt)
-    pvRowH: '280px',         // hochkant (iPad): Hoehe der Zeile Stil | Vorschau
-    modeTile: '128px'        // Mindestbreite einer Modus-Kachel
+    fill: 'rgba(124, 92, 255, .38)', // Fuellung der Regler
+    // Masse des Steuerpults (ein Bildschirm ohne Scrollen, Aufteilung in css/app.css)
+    gap: '10px',
+    ctl: '36px',             // Hoehe von Knoepfen und Reglern mit Maus
+    ctlTouch: '40px',        // dieselbe Hoehe auf Touch-Geraeten
+    deskMin: '420px',        // darunter (Handy quer) darf die Seite scrollen
+    modeTile: '112px',       // Mindestbreite einer Modus-Kachel
+    modeTileH: '64px'        // Mindesthoehe einer Modus-Kachel
   },
 
   // Feste Paletten: je drei Farben (dunkel, mittel, Akzent)

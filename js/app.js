@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '36';
+  const BUILD = '39';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism, perf: !!SV.perf };
@@ -239,7 +239,14 @@
 
     /* --- Audio --- */
     const status = $('status');
-    const setStatus = (txt, cls) => { status.textContent = txt; status.className = 'pill ' + (cls || ''); };
+    // Fehler erscheinen als Zeile unter dem Kopf, alles andere steht im Reiter Ton
+    const setStatus = (txt, cls) => {
+      const err = cls === 'err';
+      status.textContent = err ? txt : '';
+      status.classList.toggle('hidden', !err);
+      if (!err) $('srcState').textContent = txt;
+    };
+    status.addEventListener('click', () => status.classList.add('hidden'));
     if (!SV.AudioEngine.supported()) {
       setStatus('Kein Mikrofonzugriff (HTTPS nötig)', 'err');
       $('btnAudio').disabled = true;
@@ -264,19 +271,11 @@
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
       navigator.mediaDevices.addEventListener('devicechange', fillInputs);
     }
-    // Zweiter Start-Knopf in der Kopfzeile (Audio-Karte liegt auf manchen Formaten unterhalb des ersten Bildschirms)
-    $('btnAudioTop').addEventListener('click', () => $('btnAudio').click());
-    const mirrorAudio = () => {
-      const a = $('btnAudio'), b = $('btnAudioTop');
-      b.textContent = a.textContent === 'Stop' ? 'Audio stoppen' : 'Audio starten';
-      b.disabled = a.disabled;
-      b.classList.toggle('primary', a.textContent !== 'Stop');
-    };
-    new MutationObserver(mirrorAudio).observe($('btnAudio'), { childList: true, characterData: true, subtree: true, attributes: true });
+    const audioBtn = on => { const b = $('btnAudio'); b.textContent = on ? 'Audio stoppen' : 'Audio starten'; b.classList.toggle('primary', !on); };
     $('btnAudio').addEventListener('click', async () => {
       if (engine.running) {
         await engine.stop();
-        $('btnAudio').textContent = 'Start';
+        audioBtn(false);
         setStatus('Audio aus');
         return;
       }
@@ -285,7 +284,7 @@
         await engine.start($('selInput').value || undefined);
         s.deviceId = $('selInput').value;
         changed();
-        $('btnAudio').textContent = 'Stop';
+        audioBtn(true);
         setStatus(engine.deviceLabel ? 'Hört: ' + engine.deviceLabel.slice(0, 40) : 'Audio an', 'on');
         fillInputs(); // nach der Freigabe gibt es Geraetenamen
       } catch (e) {
@@ -307,9 +306,42 @@
       if (engine.running) { engine.running = false; $('btnAudio').click(); }
     });
 
-    /* --- Regler --- */
+    /* --- Regler: der ganze Balken ist Griff, Name und Wert stehen darin --- */
+    function paintSlider(el) {
+      const lo = +el.min, span = el.max - lo, at = v => Math.max(0, Math.min(100, (v - lo) / span * 100));
+      const p = at(el.value), z = el.dataset.zero == null ? 0 : at(+el.dataset.zero), st = el.parentElement.style;
+      st.setProperty('--p', p + '%');
+      st.setProperty('--a', Math.min(p, z) + '%');
+      st.setProperty('--b', Math.max(p, z) + '%');
+      if (el.dataset.def != null) st.setProperty('--d', Math.min(99.5, at(+el.dataset.def)) + '%');
+    }
+    function setSlider(el, v) { el.value = v; paintSlider(el); }
+    /* Maus: Klick springt an die Stelle. Finger: nur Ziehen zaehlt und startet beim alten Wert,
+       damit ein Antippen oder Scrollen nichts verstellt. */
+    function dragSlider(el) {
+      const box = el.parentElement;
+      const put = v => { el.value = v; el.dispatchEvent(new Event('input')); };
+      let from = null;
+      const move = e => {
+        const w = box.clientWidth, span = el.max - el.min;
+        put(from.touch ? from.v + (e.clientX - from.x) / w * span : +el.min + (e.clientX - box.getBoundingClientRect().left) / w * span);
+      };
+      box.addEventListener('pointerdown', e => {
+        if (e.button) return;
+        from = { x: e.clientX, v: +el.value, touch: e.pointerType === 'touch' };
+        try { box.setPointerCapture(e.pointerId); } catch (x) { /* Zeiger schon weg */ }
+        if (!from.touch) { e.preventDefault(); el.focus({ preventScroll: true }); move(e); }
+      });
+      box.addEventListener('pointermove', e => { if (from) move(e); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, () => { from = null; });
+      box.addEventListener('click', e => e.preventDefault());
+      if (el.dataset.def != null) box.addEventListener('dblclick', () => put(+el.dataset.def));
+      el.addEventListener('input', () => paintSlider(el));
+      paintSlider(el);
+    }
     function slider(id, outId, key, fmt, onSet) {
       const el = $(id), out = $(outId);
+      if (T.defaults[key] != null) el.dataset.def = T.defaults[key];
       el.value = s[key];
       out.textContent = fmt(s[key]);
       el.addEventListener('input', () => {
@@ -347,10 +379,10 @@
       if (!F.modes[m.id]) continue;
       const b = document.createElement('button');
       b.className = 'btn mode';
-      const cat = { org: 'organisch', geo: 'geometrisch', clip: 'Clip' }[m.kind] || '';
       b.title = m.name + ': ' + m.hint;
-      b.innerHTML = '<span class="top"><kbd>' + m.key.toUpperCase() + '</kbd><b>' + m.name.replace(/^Clip:\s*/, '') + '</b></span>'
-        + '<span class="sub"><small class="cat ' + m.kind + '">' + cat + '</small><i class="rot" title="In Autopilot-Rotation"></i></span>';
+      const pic = SV.thumbs && SV.thumbs[m.id];
+      if (pic) b.style.backgroundImage = 'url(' + pic + ')';
+      b.innerHTML = '<kbd>' + m.key.toUpperCase() + '</kbd><b>' + m.name + '</b><i class="rot" title="Kommt von selbst dran"></i>';
       b.addEventListener('click', e => {
         if (e.target.classList.contains('rot')) {
           s.rotation[m.id] = s.rotation[m.id] === false;
@@ -410,8 +442,22 @@
       return CLIP_LOOKS.length ? CLIP_LOOKS[Math.abs(h) % CLIP_LOOKS.length].id : null;
     }
     const clipFitsStyle = c => { const st = getClipCfg(c.key).style; return !st || st === s.styleId; };
-    if (!F.autopilot) { $('btnAuto').classList.add('hidden'); $('selBars').parentElement.classList.add('hidden'); }
-    $('btnAuto').addEventListener('click', () => { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); });
+    /* --- Wer steuert das Bild: hand | auto | org. Genau einer ist an. --- */
+    const driver = () => s.org ? 'org' : s.autopilot ? 'auto' : 'hand';
+    function setDriver(d) {
+      s.autopilot = d === 'auto';
+      if ((d === 'org') !== !!s.org) { setOrg(d === 'org'); return; }
+      pilot.reset(); refresh(); changed();
+    }
+    if (!F.autopilot) $('btnAuto').classList.add('hidden');
+    $('btnHand').addEventListener('click', () => setDriver('hand'));
+    $('btnAuto').addEventListener('click', () => setDriver('auto'));
+    $('btnOrg').addEventListener('click', () => setDriver('org'));
+    $('btnOrgModes').addEventListener('click', () => {
+      const open = $('secMain').classList.toggle('showmodes');
+      $('btnOrgModes').classList.toggle('on', open);
+      if (open) $('secModes').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
     $('selBars').value = String(s.autopilotBars);
     $('selBars').addEventListener('change', () => { s.autopilotBars = parseInt($('selBars').value, 10); changed(); });
 
@@ -425,11 +471,9 @@
       refresh(); changed();
     }
     if (F.organism) {
-      $('btnOrg').addEventListener('click', () => setOrg(!s.org));
-      $('btnOrgQuick').addEventListener('click', () => setOrg(!s.org));
       $('btnOrgHold').addEventListener('click', () => { s.orgHold = !s.orgHold; refresh(); changed(); });
       $('btnOrgNext').addEventListener('click', () => { if (org) org.forceNext = true; if (!s.org) setOrg(true); });
-      for (const [id, label, tip] of [['music', 'Folgt Musik', 'Phase aus Tempo und Lautstärke'], ['evening', 'Abendverlauf', 'Phase läuft über die eingestellte Dauer'], ['manual', 'Von Hand', 'Phase nur per Regler']]) {
+      for (const [id, label, tip] of [['music', 'Folgt Musik', 'Phase aus Tempo und Lautstärke'], ['evening', 'Abendverlauf', 'Phase läuft über die eingestellte Dauer'], ['manual', 'Fest', 'Phase bleibt, wo du sie hinstellst']]) {
         const b = document.createElement('button');
         b.className = 'btn toggle'; b.textContent = label; b.title = tip;
         b.addEventListener('click', () => {
@@ -443,12 +487,10 @@
       O.stations.forEach((st, i) => {
         const b = document.createElement('button');
         b.className = 'btn'; b.title = st.name + ': ' + st.sub;
-        b.innerHTML = st.name + '<small>' + st.life + '</small>';
+        b.textContent = st.name;
         b.addEventListener('click', () => { s.orgPhase = i; s.orgDrive = 'manual'; refresh(); changed(); });
         $('orgStations').appendChild(b); orgStBtns.push(b);
       });
-      const ph = $('inOrgPhase');
-      ph.addEventListener('input', () => { s.orgPhase = parseFloat(ph.value); s.orgDrive = 'manual'; refresh(); changed(); });
       for (const h of O.evening.hours) { const o = document.createElement('option'); o.textContent = h; $('selOrgHours').appendChild(o); }
       $('selOrgHours').value = String(s.orgHours);
       $('selOrgHours').addEventListener('change', () => { s.orgHours = parseFloat($('selOrgHours').value); changed(); });
@@ -468,22 +510,18 @@
       }
       const mmss = sec => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
       slider('inOrgChapter', 'oOrgChapter', 'orgChapterMin', v => v === 0 ? 'automatisch' : '~' + v + ' min');
-      slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => v + ' min');
+      slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => 'mind. ' + v + ' min');
       slider('inOrgGrowth', 'oOrgGrowth', 'orgGrowth', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       slider('inOrgLifeLayer', 'oOrgLifeLayer', 'orgLifeLayer', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       SV._mmss = mmss;
       slider('inOrgLife', 'oOrgLife', 'orgLife', v => v < 0.15 ? 'gemächlich' : v > 0.85 ? 'quirlig' : Math.round(v * 100) + ' %');
       slider('inOrgSurprise', 'oOrgSurprise', 'orgSurprise', v => v < 0.01 ? 'nie' : v > 0.85 ? 'oft' : Math.round(v * 100) + ' %');
     } else {
-      $('secOrg').classList.add('hidden');
-      $('btnOrgQuick').classList.add('hidden');
+      $('btnOrg').classList.add('hidden');
     }
     function orgUi() {
       if (!F.organism) return;
       const on = !!s.org, inf = org && org.info;
-      $('btnOrg').classList.toggle('on', on);
-      $('btnOrgQuick').classList.toggle('on', on);
-      $('btnAuto').classList.toggle('muted-org', on);
       $('btnOrgHold').classList.toggle('on', !!s.orgHold);
       for (const [id, b] of Object.entries(orgDriveBtns)) b.classList.toggle('on', s.orgDrive === id);
       for (const [id, b] of Object.entries(orgMoodBtns)) {
@@ -492,28 +530,24 @@
       }
       const p = inf && on ? inf.phase : s.orgPhase || 0;
       orgStBtns.forEach((b, i) => b.classList.toggle('on', Math.abs(p - i) < 0.5));
-      const ph = $('inOrgPhase');
-      if (document.activeElement !== ph) ph.value = String(s.orgPhase || 0);
-      $('oOrgPhase').textContent = O.stations[Math.round(p)].name + (s.orgDrive === 'manual' ? '' : ' · automatisch');
+      $('oOrgPhase').textContent = s.orgDrive === 'manual' ? '· von dir festgelegt' : '· automatisch';
       $('orgEveRow').classList.toggle('hidden', s.orgDrive !== 'evening');
       $('orgDwellRow').classList.toggle('hidden', s.orgDrive !== 'music');
       const nm = id => (SV.MODES.find(m => m.id === id) || {}).name || id;
       if (!on || !inf) {
-        $('orgState').textContent = on ? '· startet …' : '· aus';
-        $('orgStatus').innerHTML = on ? '' : 'Aus. Autopilot und Stil arbeiten wie gewohnt. Einschalten mit dem Knopf oder Taste D, direkt starten mit <code>?view=dashboard&amp;org=1</code>.';
+        $('orgStatus').textContent = 'Startet …';
         return;
       }
       const moodName = inf.mood === 'none' ? 'neutral' : O.moods[inf.mood].name;
-      $('orgState').textContent = '· ' + inf.station + ' · Kapitel ' + inf.chapter;
       const mmss = SV._mmss;
       const phaseNext = s.orgDrive === 'evening' && inf.eveLeftMin != null ? ', nächste Phase in ~' + Math.round(inf.eveLeftMin) + ' min'
         : s.orgDrive === 'music' ? (inf.dwellLeftMin > 0.05 ? ', Wechsel frühestens in ' + Math.ceil(inf.dwellLeftMin) + ' min' : ', Wechsel sobald die Musik es zeigt') : '';
-      $('orgStatus').innerHTML = '<b>' + inf.station + '</b> (' + inf.life + ', ' + inf.sub + ') seit ' + Math.floor(inf.phaseMin) + ' min' + phaseNext
-        + '<br>Stimmung <b>' + moodName + '</b>' + (s.orgMood === 'auto' ? ' (erkannt)' : ' (von Hand)') + ' · Leben: <b>' + inf.lifeKind + '</b>'
-        + '<br>Kapitel ' + inf.chapter + ': ' + (inf.prev && inf.prev !== inf.species ? nm(inf.prev) + ' → ' : '') + '<b>' + nm(inf.species) + '</b>'
-        + (s.orgHold ? ' · gehalten' : ' · noch ' + mmss(inf.chapterLeftSec) + ' von ' + mmss(inf.chapterSec) + ' min' + (inf.bangNext ? ', endet mit: <b>' + inf.bangNext + '</b>' : (s.orgGrowth !== 0 ? ', endet mit Auflösung' : '')))
-        + (inf.pointe ? ' · Pointe: <b>' + inf.pointe + '</b>' : '')
-        + '<br><span class="muted">Tempo ' + Math.round(inf.bpm) + ' BPM' + (inf.peak ? ' · Peak war schon' : '') + ' · Zufallskeim ' + inf.seed + '</span>';
+      $('orgStatus').innerHTML = '<b>' + nm(inf.species) + '</b>' + (inf.prev && inf.prev !== inf.species ? ' aus ' + nm(inf.prev) : '')
+        + (s.orgHold ? ' · gehalten' : ' · noch ' + mmss(inf.chapterLeftSec) + (inf.bangNext ? ', dann ' + inf.bangNext : s.orgGrowth !== 0 ? ', dann Auflösung' : ''))
+        + (inf.pointe ? ' · <b>' + inf.pointe + '</b>' : '')
+        + '<br><b>' + inf.station + '</b> seit ' + Math.floor(inf.phaseMin) + ' min · Stimmung <b>' + moodName + '</b>' + (s.orgMood === 'auto' ? ' (erkannt)' : '');
+      $('orgInfo').textContent = 'Kapitel ' + inf.chapter + ' (' + mmss(inf.chapterSec) + ' min) · ' + inf.life + ', ' + inf.sub + phaseNext + ' · Leben: ' + inf.lifeKind
+        + ' · ' + Math.round(inf.bpm) + ' BPM' + (inf.peak ? ' · Peak war schon' : '') + ' · Zufallskeim ' + inf.seed;
       $('orgChap').style.width = Math.round(Math.min(1, 1 - inf.chapterLeftSec / Math.max(1, inf.chapterSec)) * 100) + '%';
       $('orgTension').style.width = Math.round(Math.min(1, inf.tension) * 100) + '%';
       $('orgLoud').style.width = Math.round(inf.loud * 100) + '%';
@@ -525,16 +559,19 @@
     /* --- Paletten --- */
     const palBox = $('palettes');
     const palBtns = {};
+    const autoPal = document.createElement('button');
+    autoPal.className = 'pal auto'; autoPal.textContent = 'Auto'; autoPal.title = 'Farbe folgt der Stimmung der Musik';
+    autoPal.addEventListener('click', () => { s.autoPalette = true; refresh(); changed(); });
+    palBox.appendChild(autoPal);
     for (const [name, cols] of Object.entries(T.palettes)) {
-      const d = document.createElement('div');
+      const d = document.createElement('button');
       d.className = 'pal';
       d.style.background = 'linear-gradient(90deg,' + cols.join(',') + ')';
-      d.innerHTML = '<span>' + name + '</span>';
+      d.textContent = name;
       d.addEventListener('click', () => { s.palette = name; s.autoPalette = false; refresh(); changed(); });
       palBox.appendChild(d);
       palBtns[name] = d;
     }
-    $('btnAutoPal').addEventListener('click', () => { s.autoPalette = !s.autoPalette; refresh(); changed(); });
 
     /* --- Stil --- */
     const styleBox = $('styles');
@@ -632,12 +669,12 @@
         }
         const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; strobe.press(performance.now()); } }
-        else if (k === 'd' && F.organism) setOrg(!s.org);
+        else if (k === 'd' && F.organism) setDriver(s.org ? 'auto' : 'org');
         else if (k === '.' && F.organism && org) { org.forceNext = true; if (!s.org) setOrg(true); }
-        else if (k === 'a' && F.autopilot) { s.autopilot = !s.autopilot; pilot.reset(); refresh(); changed(); }
+        else if (k === 'a' && F.autopilot) setDriver(driver() === 'auto' ? 'hand' : 'auto');
         else if (k === 'b') { s.blackout = !s.blackout; refresh(); }
         else if (k === 'v' && deck) nextClip(true);
-        else if (k === 'x' && deck) $('btnClipsMaster').click();
+        else if (k === 'x' && deck) setClipUse(clipUse() === 'off' ? s.clipOnUse || 'bg' : 'off');
         else if (k === 'c') setCharacter(CHARS[(CHARS.findIndex(c => c[0] === s.character) + 1) % 3][0]);
         else if (k === 's') setStyle(styleIds[(styleIds.indexOf(s.style) + 1) % styleIds.length]);
         else if (k === 't' && F.tapTempo) engine.tap();
@@ -655,6 +692,25 @@
     /* --- Clips --- */
     const clipBtns = {};
     const ceLook = {};
+    /* Verwendung: eine Wahl statt dreier Schalter (clipsEnabled, clipsOn, clipOnly) */
+    const CLIP_USES = [['off', 'Aus', 'Clips laufen nicht'], ['bg', 'Hintergrund', 'Clips liegen unter den Modi'],
+      ['mix', 'Einmischen', 'Clip-Modi kommen zu den anderen dazu'], ['only', 'Nur Clips', 'nur Clip-Modi']];
+    const clipUseBtns = {};
+    const clipUse = () => s.clipsEnabled === false ? 'off' : !s.clipsOn ? 'bg' : s.clipOnly ? 'only' : 'mix';
+    function setClipUse(u) {
+      if (u !== 'off') s.clipOnUse = u;             // merkt sich die Wahl fuer Taste X
+      const wasOn = s.clipsEnabled !== false && s.clipsOn;
+      s.clipsEnabled = u !== 'off';
+      if (u !== 'off') { s.clipsOn = u !== 'bg'; s.clipOnly = u === 'only'; }
+      if (u === 'bg' && !(s.clipBg > 0)) { s.clipBg = T.defaults.clipBg; const el = $('inClipBg'); el.value = s.clipBg; el.dispatchEvent(new Event('input')); }
+      if ((u === 'mix' || u === 'only') && !wasOn && deck.clips.length) {
+        if (s.autopilot && !s.org) pilot.force = true;
+        else if (!s.org) { const id = clipLookOf(s.clipKey); if (id) setMode(id, false); }
+      }
+      const cur = SV.MODES.find(m => m.id === s.mode);
+      if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
+      refresh(); changed();
+    }
     let clipBeat = null, clipBeats = 0, clipSince = performance.now(), clipFactor = 1;
     const rollClip = () => { const r = Math.random(), ch = s.chaos == null ? 0.4 : s.chaos; clipFactor = r < ch * 0.3 ? 0.5 : r > 1 - ch * 0.3 ? 2 : 1; };
     function nextClip(manual) {
@@ -761,49 +817,26 @@
       $('inClips').addEventListener('change', e => { addClips([...e.target.files]); e.target.value = ''; });
       SV.attachDrop(document.body, addClips);
       const sel = $('selClipBars');
-      for (const n of (T.clips && T.clips.switchBars) || [8, 16, 32, 64]) { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); }
-      sel.value = String(s.clipBars);
-      sel.addEventListener('change', () => { s.clipBars = parseInt(sel.value, 10); changed(); });
-      $('btnClipAuto').addEventListener('click', () => { s.clipAuto = !s.clipAuto; clipBeats = 0; clipSince = performance.now(); refresh(); changed(); });
+      for (const n of [0].concat((T.clips && T.clips.switchBars) || [8, 16, 32, 64])) { const o = document.createElement('option'); o.value = n; o.textContent = n ? 'alle ' + n + ' Takte' : 'aus'; sel.appendChild(o); }
+      sel.value = s.clipAuto ? String(s.clipBars) : '0';
+      sel.addEventListener('change', () => {
+        const n = parseInt(sel.value, 10);
+        s.clipAuto = n > 0;
+        if (n) s.clipBars = n;
+        clipBeats = 0; clipSince = performance.now(); changed();
+      });
       $('btnClipNext').addEventListener('click', () => nextClip(true));
       $('btnClipReact').addEventListener('click', () => { s.clipReact = !s.clipReact; refresh(); changed(); });
-      $('btnClipsMaster').addEventListener('click', () => {
-        s.clipsEnabled = s.clipsEnabled === false;
-        const cur = SV.MODES.find(m => m.id === s.mode);
-        if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
-        refresh(); changed();
-      });
-      $('btnClipsOn').addEventListener('click', () => {
-        s.clipsOn = !s.clipsOn;
-        const cur = SV.MODES.find(m => m.id === s.mode);
-        if (s.clipsOn && deck.clips.length) {
-          if (s.autopilot) pilot.force = true;
-          else { const id = clipLookOf(s.clipKey); if (id) setMode(id, false); }
-        } else if (!SV.modeAllowed(cur, s)) {
-          const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true);
-        }
-        refresh(); changed();
-      });
+      for (const [id, label, tip] of CLIP_USES) {
+        const b = document.createElement('button');
+        b.className = 'btn toggle'; b.textContent = label; b.title = tip;
+        b.addEventListener('click', () => setClipUse(id));
+        $('clipUse').appendChild(b); clipUseBtns[id] = b;
+      }
       slider('inClipBg', 'oClipBg', 'clipBg', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       slider('inClipShare', 'oClipShare', 'clipShare', v => Math.round(v * 100) + ' %');
-      $('btnClipOnly').addEventListener('click', () => {
-        s.clipOnly = !s.clipOnly;
-        const cur = SV.MODES.find(m => m.id === s.mode);
-        if (!SV.modeAllowed(cur, s)) { const first = SV.MODES.find(m => SV.modeAllowed(m, s)); if (first) setMode(first.id, true); }
-        refresh(); changed();
-      });
       slider('inClipFade', 'oClipFade', 'clipFadeSec', v => v.toFixed(1) + ' s');
       slider('inClipSpeed', 'oClipSpeed', 'clipSpeed', v => '×' + v.toFixed(2));
-      for (const [lab, v] of [['Zeitlupe', 0.25], ['Langsam', 0.5], ['Normal', 1], ['Zeitraffer', 2.5]]) {
-        const b = document.createElement('button');
-        b.className = 'btn';
-        b.textContent = lab;
-        b.addEventListener('click', () => {
-          s.clipSpeed = v; $('inClipSpeed').value = v; $('oClipSpeed').textContent = '×' + v.toFixed(2);
-          deck.rateT = 99; changed();
-        });
-        $('speedPresets').appendChild(b);
-      }
       // Editor fuer den ausgewaehlten Clip
       for (const m of CLIP_LOOKS) {
         const b = document.createElement('button');
@@ -819,7 +852,6 @@
         $('ceLook').appendChild(b);
         ceLook[m.id] = b;
       }
-      $('ceLook').style.gridTemplateColumns = 'repeat(' + Math.max(1, CLIP_LOOKS.length) + ', 1fr)';
       const ceStyle = $('ceStyle');
       for (const id of [''].concat(Object.keys(T.styles))) {
         const o = document.createElement('option');
@@ -835,7 +867,7 @@
         deck.rateT = 99; refresh();
       });
     } else {
-      $('secClips').classList.add('hidden');
+      document.querySelector('#tabs [data-tab="clips"]').classList.add('hidden');
     }
     function refreshClips() {
       if (!deck) return;
@@ -853,18 +885,16 @@
         for (const [id, b] of Object.entries(ceLook)) b.classList.toggle('on', id === look);
         $('ceStyle').value = c.style || '';
         $('ceBg').classList.toggle('on', c.bg !== false);
-        $('inCeSpeed').value = c.speed || 0;
+        setSlider($('inCeSpeed'), c.speed || 0);
         $('oCeSpeed').textContent = c.speed ? '×' + c.speed.toFixed(2) : 'wie oben';
       }
-      $('btnClipAuto').classList.toggle('on', s.clipAuto);
       $('btnClipReact').classList.toggle('on', s.clipReact);
-      $('btnClipOnly').classList.toggle('on', s.clipOnly);
-      $('btnClipsOn').classList.toggle('on', !!s.clipsOn);
-      const master = s.clipsEnabled !== false;
-      $('btnClipsMaster').classList.toggle('on', master);
-      $('btnClipsMaster').textContent = master ? 'Clips an' : 'Clips aus';
-      $('btnClipOnly').classList.toggle('hidden', !s.clipsOn);
-      $('clipState').textContent = deck.clips.length ? '· ' + deck.clips.length + ' geladen' : '· keine geladen';
+      const use = clipUse();
+      for (const [id, b] of Object.entries(clipUseBtns)) b.classList.toggle('on', id === use);
+      $('rowClipShare').classList.toggle('hidden', use !== 'mix');
+      const n = deck.clips.length;
+      $('clipBody').classList.toggle('hidden', !n);
+      $('clipState').textContent = n ? n + (n === 1 ? ' Clip geladen' : ' Clips geladen') : 'Noch keine Clips geladen. Ordner wählen oder Videos hierher ziehen.';
     }
     function clipTick(f, now) {
       if (!deck || !s.clipAuto || deck.clips.length < 2) return;
@@ -877,6 +907,7 @@
     }
 
     /* --- Anzeige --- */
+    const dbFills = document.querySelectorAll('.dbFill');
     const meterBars = [];
     for (let i = 0; i < 16; i++) { const b = document.createElement('i'); $('meters').appendChild(b); meterBars.push(b); }
 
@@ -885,11 +916,12 @@
       for (const [id, b] of Object.entries(modeBtns)) {
         b.classList.toggle('hidden', !SV.modeAllowed(SV.MODES.find(m => m.id === id), s));
         b.classList.toggle('on', s.mode === id);
-        b.querySelector('.rot').textContent = s.rotation[id] === false ? '' : '✓';
+        b.querySelector('.rot').classList.toggle('yes', s.rotation[id] !== false);
       }
-      $('btnAuto').classList.toggle('on', s.autopilot);
-      $('btnAutoPal').classList.toggle('on', s.autoPalette);
-      palBox.classList.toggle('disabled', s.autoPalette);
+      const drv = driver();
+      $('secMain').dataset.drv = drv;
+      for (const [id, d] of [['btnHand', 'hand'], ['btnAuto', 'auto'], ['btnOrg', 'org']]) $(id).classList.toggle('on', d === drv);
+      autoPal.classList.toggle('on', s.autoPalette);
       for (const [n, d] of Object.entries(palBtns)) d.classList.toggle('on', !s.autoPalette && s.palette === n);
       $('btnBlack').classList.toggle('on', s.blackout);
       for (const [id, b] of Object.entries(styleBtns)) {
@@ -897,11 +929,26 @@
         b.classList.toggle('detected', s.style === 'auto' && s.styleId === id);
       }
       orgUi();
-      $('styleState').textContent = s.org ? '· Organismus steuert (Stil nur für die Tempo-Erkennung)' : s.style === 'auto'
-        ? (s.styleId ? '· erkannt: ' + T.styles[s.styleId].name : '· erkennt …') : '· fest';
       $('btnLock').classList.toggle('on', engine.f.bpmLocked);
       refreshClips();
     }
+    document.querySelectorAll('.slider input').forEach(dragSlider);
+
+    /* --- Reiter und Hilfe. Modi und Farbe sind nur auf dem Handy eigene Reiter --- */
+    const phone = matchMedia('(max-width: 699px)');
+    function showTab(t) {
+      if (t) { s.uiTab = t; changed(); }
+      let cur = s.uiTab || (phone.matches ? 'main' : 'bild');
+      if (!phone.matches && (cur === 'main' || cur === 'farbe')) cur = 'bild';
+      $('desk').dataset.tab = cur;
+      $('tabs').querySelectorAll('.btn').forEach(b => b.classList.toggle('on', b.dataset.tab === cur));
+    }
+    $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+    phone.addEventListener('change', () => showTab());
+    showTab();
+    const help = () => { panel.classList.toggle('helping', !!s.uiHelp); $('btnHelp').classList.toggle('on', !!s.uiHelp); };
+    $('btnHelp').addEventListener('click', () => { s.uiHelp = !s.uiHelp; help(); changed(); });
+    help();
     refresh();
 
     let contrastUntil = 0;
@@ -959,8 +1006,10 @@
       $('arFill').style.width = Math.round(f.arousal * 100) + '%';
       $('brFill').style.width = Math.round(f.brightness * 100) + '%';
       const db = engine.running ? f.inputDb : -100;
-      $('dbFill').style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
-      $('dbFill').classList.toggle('clip', db > -1);
+      for (const el of dbFills) {
+        el.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
+        el.classList.toggle('clip', db > -1);
+      }
       $('oDb').textContent = engine.running ? (db > -99 ? db.toFixed(0) + ' dB' : '–') : 'aus';
       if (lastLocked !== f.bpmLocked) { lastLocked = f.bpmLocked; refresh(); }
       if (s.org && now - lastOrgUi > 250) { lastOrgUi = now; orgUi(); }
@@ -970,7 +1019,8 @@
       $('strobeInfo').textContent = st.active ? 'noch ' + st.left.toFixed(1) + ' s' : st.cooldown > 0 ? 'Pause ' + st.cooldown.toFixed(1) + ' s' : 'halten';
       if (!solo) {
         const alive = now - outAliveAt < 2500;
-        $('outState').textContent = alive ? '· Ausgabefenster verbunden (' + outFps + ' fps), Vorschau gedrosselt' : '· kein Ausgabefenster offen';
+        $('outState').textContent = alive ? 'Ausgabe läuft · ' + outFps + ' fps' : 'Vorschau';
+        $('outState').classList.toggle('ok', alive);
         // GPU dem Ausgabefenster ueberlassen
         if (renderer) renderer.maxFps = alive && !pvFull ? 12 : 0;
       }

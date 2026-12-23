@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="sv-build" content="36">
+<meta name="sv-build" content="39">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Sound Visualizer</title>
-<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/app.css?v=39">
 </head>
 <body>
 
@@ -39,225 +39,259 @@
 <div id="bootHint" class="boot hidden"></div>
 <div id="staleBanner" class="stale hidden"></div>
 
-<!-- Steuerpult -->
+<!-- Steuerpult: drei Bereiche. secMain = wer steuert das Bild, secSide = Reiter, secLive = immer sichtbar.
+     Alles passt auf einen Bildschirm, gescrollt wird hoechstens innerhalb eines Bereichs (css/app.css). -->
 <div id="panel" class="panel hidden">
   <header class="bar">
-    <div class="title">Sound Visualizer <span id="status" class="pill">Audio aus</span> <span id="build" class="pill"></span></div>
+    <button id="btnAudio" class="btn primary">Audio starten</button>
+    <div class="tempo">
+      <div class="bpm" title="erkanntes Tempo"><i id="beatLamp" class="lamp"></i><span id="oBpm">--</span><small>BPM</small></div>
+      <div class="dbbar" title="Pegel"><i class="dbFill"></i></div>
+      <button id="btnTap" class="btn" title="Im Takt tippen, um das Tempo vorzugeben (Taste T)">Tap</button>
+      <button id="btnLock" class="btn toggle" title="Tempo festhalten (Taste L)">Lock</button>
+    </div>
     <div class="bar-actions">
-      <button id="btnAudioTop" class="btn primary">Audio starten</button>
       <button id="btnOpenOut" class="btn">Ausgabefenster öffnen</button>
-      <button id="btnFullscreen" class="btn">Vollbild</button>
-      <button id="btnClose" class="btn hidden">Menü schließen</button>
+      <button id="btnFullscreen" class="btn" title="Taste F">Vollbild</button>
+      <button id="btnHelp" class="btn toggle" title="Erklärungen ein- und ausblenden" aria-label="Hilfe">?</button>
+      <button id="btnClose" class="btn hidden">Schließen</button>
     </div>
   </header>
+  <div id="status" class="toast hidden" title="Antippen zum Schließen"></div>
 
-  <div class="layout">
-    <!-- Erster Bildschirm: feste Hoehe, Karten buendig. Spalten je nach Format, siehe css/app.css -->
-    <div class="col c-modes">
-    <!-- Modi -->
-    <section class="card" id="secModes">
-      <h2>Modus</h2>
-      <div class="segs" id="chars"></div>
-      <div class="modes" id="modes"></div>
-      <div class="row">
-        <button id="btnAuto" class="btn toggle">Autopilot</button>
-        <button id="btnOrgQuick" class="btn toggle org" title="Organismus: Bild entwickelt sich selbst weiter (Taste D)">Organismus</button>
-        <label class="inline">Wechsel alle
-          <select id="selBars"><option>8</option><option>16</option><option>32</option><option>64</option></select> Takte</label>
+  <div class="desk" id="desk" data-tab="bild">
+
+    <!-- Wer steuert das Bild? -->
+    <section class="card pane" id="secMain" data-pane="main">
+      <div class="drivers" id="drivers">
+        <button id="btnHand" class="btn toggle two" title="Bild bleibt, bis du ein anderes antippst">Von Hand<small>du wählst</small></button>
+        <button id="btnAuto" class="btn toggle two" title="Taste A">Autopilot<small>wechselt im Takt</small></button>
+        <button id="btnOrg" class="btn toggle two org" title="Taste D">Organismus<small>entwickelt sich</small></button>
       </div>
-      <p class="muted small">Häkchen = Modus ist in der Autopilot-Rotation. Manuelle Wahl startet den Zähler neu.</p>
+
+      <!-- Organismus -->
+      <div id="secOrg">
+        <div class="org-now">
+          <div class="org-status" id="orgStatus"></div>
+          <div class="mini"><i id="orgChap"></i></div>
+        </div>
+        <div class="cols3">
+          <button id="btnOrgNext" class="btn" title="Neue Gattung auf dem nächsten Taktanfang (Taste .)">Nächstes Kapitel</button>
+          <button id="btnOrgHold" class="btn toggle" title="Aktuelle Gattung bleibt, keine Pointen">Halten</button>
+          <button id="btnOrgModes" class="btn toggle" title="Modi auswählen, die im Organismus drankommen">Modi wählen</button>
+        </div>
+        <div class="grp">
+          <h3>Partyphase <output id="oOrgPhase"></output></h3>
+          <div class="segs" id="orgDrive"></div>
+          <div class="stations" id="orgStations"></div>
+          <div class="cols2" id="orgEveRow">
+            <label class="inline">Abend dauert <select id="selOrgHours"></select> h</label>
+            <button id="btnOrgEve" class="btn" title="Abendverlauf und Peak-Gedächtnis neu beginnen">Abend neu starten</button>
+          </div>
+        </div>
+        <div class="grp">
+          <h3>Stimmung</h3>
+          <div class="segs" id="orgMoods"></div>
+        </div>
+        <div class="grp">
+          <h3>Verhalten</h3>
+          <div class="org-mood cols2">
+            <label class="slider" title="wie lange eine Gattung bleibt, bevor die nächste aus ihr wächst">Kapitellänge <output id="oOrgChapter"></output>
+              <input id="inOrgChapter" type="range" min="0" max="10" step="0.5"></label>
+            <label class="slider" id="orgDwellRow" title="Folgt Musik: so lange bleibt eine Phase mindestens">Phase <output id="oOrgPhaseMin"></output>
+              <input id="inOrgPhaseMin" type="range" min="1" max="20" step="1"></label>
+            <label class="slider" title="jedes Kapitel wächst von einem Keim aus, wird größer und verzweigter und endet mit Urknall oder Auflösung (0 = aus)">Fortschritt <output id="oOrgGrowth"></output>
+              <input id="inOrgGrowth" type="range" min="0" max="1" step="0.01"></label>
+            <label class="slider" title="durchgehend lebende Ebene: Zellen, Korallen, Adern wachsen, teilen sich, vergehen">Lebensebene <output id="oOrgLifeLayer"></output>
+              <input id="inOrgLifeLayer" type="range" min="0" max="1" step="0.01"></label>
+            <label class="slider" title="wie schnell sich Kapitel ablösen und das Genom wandert">Lebendigkeit <output id="oOrgLife"></output>
+              <input id="inOrgLife" type="range" min="0" max="1" step="0.01"></label>
+            <label class="slider" title="wie oft Pointen kommen (0 = nie)">Überraschung <output id="oOrgSurprise"></output>
+              <input id="inOrgSurprise" type="range" min="0" max="1" step="0.01"></label>
+          </div>
+        </div>
+        <p class="help">Der Organismus lässt jede Gattung (Modus) aus der vorigen herauswachsen. „Folgt Musik“ erkennt Partyphase und Stimmung aus Tempo, Lautstärke und Klang. Tippst du eine Phase oder Stimmung an, gilt deine Wahl.</p>
+        <details class="fold"><summary>Verlauf und Messwerte</summary>
+          <div class="org-bars">
+            <div><small>Spannung</small><div class="mini"><i id="orgTension"></i></div></div>
+            <div><small>Lautstärke im Abend</small><div class="mini"><i id="orgLoud"></i></div></div>
+          </div>
+          <p class="small muted" id="orgInfo"></p>
+          <ol id="orgLog"></ol>
+        </details>
+      </div>
+
+      <!-- Modi (Von Hand, Autopilot; im Organismus aufklappbar) -->
+      <div id="secModes">
+        <div class="line" id="rowStyle" title="Setzt Modi, Farben, Tempo und Blitze passend zur Musik (Taste S)"><h3>Musikstil</h3><div class="segs" id="styles"></div></div>
+        <div class="line"><h3>Auswahl</h3><div class="segs" id="chars"></div>
+          <label class="inline only-auto">alle <select id="selBars" aria-label="Wechsel alle Takte"><option>8</option><option>16</option><option>32</option><option>64</option></select> <span class="unit">Takte</span></label></div>
+        <p class="help">Bild antippen, um es zu zeigen. Das Häkchen (bei Autopilot und Organismus) sagt, ob ein Modus von selbst drankommt. „Auto“ beim Musikstil erkennt den Stil aus Tempo, Energie und Rhythmus.</p>
+        <div class="modes" id="modes"></div>
+      </div>
     </section>
-    </div>
-    <div class="col c-out">
-    <!-- Ausgabe -->
-    <section class="card" id="secOut">
-      <h2>Ausgabe</h2>
-      <div class="segs" id="quality"></div>
-      <label class="inline perf" title="Automatisch: Tablet und Handy leicht, Rechner voll. Wechsel lädt die Seite neu.">Leistung <select id="selPerf"></select></label>
-      <div class="og">
-      <label class="slider">Helligkeit <output id="oInt"></output>
-        <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Bewegungstempo <output id="oSpeed"></output>
-        <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
-      <label class="slider" title="fließend … direkt">Reaktion <output id="oReact"></output>
-        <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider" title="Wiegen, Pumpen">Bewegung <output id="oMotion"></output>
-        <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
-      <label class="slider">Psychedelik <output id="oTrip"></output>
-        <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Beat-Blitze <output id="oFlash"></output>
-        <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
+
+    <!-- Reiter -->
+    <nav class="tabs" id="tabs">
+      <button class="btn phone" data-tab="main">Modi</button>
+      <button class="btn" data-tab="bild">Bild</button>
+      <button class="btn phone" data-tab="farbe">Farbe</button>
+      <button class="btn" data-tab="ton">Ton</button>
+      <button class="btn" data-tab="clips">Clips</button>
+      <button class="btn" data-tab="system">System</button>
+    </nav>
+
+    <section class="card pane side" id="secOut" data-pane="bild">
+      <div class="grp">
+        <h3>Reaktion auf Musik</h3>
+        <label class="slider" title="fließend … direkt">Reaktion <output id="oReact"></output>
+          <input id="inReact" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider" title="Wiegen, Pumpen">Bewegung <output id="oMotion"></output>
+          <input id="inMotion" type="range" min="0" max="2" step="0.05"></label>
+        <label class="slider">Beat-Blitze <output id="oFlash"></output>
+          <input id="inFlash" type="range" min="0" max="1" step="0.01"></label>
       </div>
-      <div class="row big">
-        <button id="btnStrobe" class="btn strobe">Strobe<small id="strobeInfo">halten</small></button>
-        <button id="btnBlack" class="btn toggle danger">Blackout</button>
+      <div class="grp">
+        <h3>Ablauf</h3>
+        <label class="slider">Tempo <output id="oSpeed"></output>
+          <input id="inSpeed" type="range" min="0.2" max="3" step="0.05"></label>
+        <label class="slider" title="halbes bis doppeltes Bewegungstempo je Phrase">Tempowechsel <output id="oTempoVar"></output>
+          <input id="inTempoVar" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider" title="Form, Größe, Drehung, Pulsieren wechseln je Phrase">Wandel <output id="oEvolve"></output>
+          <input id="inEvolve" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider">Übergänge <output id="oTransSpeed"></output>
+          <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
+        <label class="slider" title="berechenbar … überraschend">Zufall <output id="oChaos"></output>
+          <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
       </div>
-      <p class="muted small" id="limitsInfo"></p>
+      <div class="grp">
+        <h3>Effekte</h3>
+        <label class="slider" title="Verzerrung, Farbwirbel, Kaleidoskop">Psychedelik <output id="oTrip"></output>
+          <input id="inTrip" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider">Partikel <output id="oParts"></output>
+          <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider">Regenscheibe <output id="oRain"></output>
+          <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
+      </div>
+      <p class="help">Ziehen ändert den Wert, Doppelklick setzt ihn auf den Standard zurück (feiner Strich). Reaktion: wie direkt das Bild der Musik folgt. Bewegung: Wiegen und Pumpen. Wandel: Formen ändern sich je Phrase.</p>
     </section>
-    <!-- Sog: Ebenen und Zufall -->
-    <section class="card" id="secFlow">
-      <h2>Sog</h2>
-      <div class="og">
-      <label class="slider">Regenscheibe <output id="oRain"></output>
-        <input id="inRain" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Partikel <output id="oParts"></output>
-        <input id="inParts" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider" title="berechenbar … überraschend">Zufall <output id="oChaos"></output>
-        <input id="inChaos" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Übergangstempo <output id="oTransSpeed"></output>
-        <input id="inTransSpeed" type="range" min="0.25" max="4" step="0.05"></label>
-      <label class="slider" title="Form, Größe, Drehung, Pulsieren wechseln je Phrase">Wandel <output id="oEvolve"></output>
-        <input id="inEvolve" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider" title="halbes bis doppeltes Bewegungstempo je Phrase">Tempowechsel <output id="oTempoVar"></output>
-        <input id="inTempoVar" type="range" min="0" max="1" step="0.01"></label>
+
+    <section class="card pane side" id="secAudio" data-pane="ton">
+      <div class="grp">
+        <h3>Eingang</h3>
+        <select id="selInput" aria-label="Audioeingang"><option value="">Standard-Mikrofon</option></select>
+        <div class="meter-db"><span>Pegel</span><div class="dbbar"><i class="dbFill"></i></div><output id="oDb"></output></div>
+        <label class="slider">Verstärkung <output id="oGain"></output>
+          <input id="inGain" type="range" min="0.1" max="8" step="0.05"></label>
+        <label class="slider">Beat-Empfindlichkeit <output id="oSens"></output>
+          <input id="inSens" type="range" min="0.4" max="2.5" step="0.05"></label>
+        <p class="muted small" id="srcState">Audio aus</p>
+        <p class="muted small" id="audioHint">Spotify auf demselben Windows-Rechner: „Stereomix“ oder „CABLE Output“ wählen. DJ-Pult: Booth- oder Rec-Out über ein USB-Audiointerface.</p>
       </div>
-      <p class="muted small">Wandel lässt jeden Modus je Phrase neue Formen annehmen (Spiegel, Kaleidoskop, Strudel, Linse, Wellen, Kacheln), Größe und Pulsieren ändern. Zufall streut Dauern und Wechselzeitpunkte.</p>
-    </section>
-    </div>
-    <div class="col c-audio">
-    <!-- Audio -->
-    <section class="card" id="secAudio">
-      <h2>Audioquelle</h2>
-      <div class="row">
-        <select id="selInput"><option value="">Standard-Mikrofon</option></select>
-        <button id="btnAudio" class="btn primary">Start</button>
-      </div>
-      <label class="slider">Eingangsverstärkung <output id="oGain"></output>
-        <input id="inGain" type="range" min="0.1" max="8" step="0.05"></label>
-      <label class="slider">Beat-Empfindlichkeit <output id="oSens"></output>
-        <input id="inSens" type="range" min="0.4" max="2.5" step="0.05"></label>
-      <div class="bpmrow">
-        <div class="bpm"><span id="oBpm">--</span><small>BPM</small></div>
-        <div id="beatLamp" class="lamp"></div>
-        <button id="btnTap" class="btn">Tap</button>
-        <button id="btnLock" class="btn toggle">Lock</button>
-      </div>
-      <div class="meter-db"><span>Pegel</span><div class="dbbar"><i id="dbFill"></i></div><output id="oDb"></output></div>
-      <p class="muted small" id="audioHint">Windows: Für Spotify auf demselben Rechner „Stereomix“ oder „CABLE Output“ wählen. DJ-Pult: Booth/Rec-Out über ein USB-Audiointerface.</p>
-      <details class="fold" id="secAnalysis">
-        <summary><h2>Analyse</h2><span class="muted small">Erkennung prüfen</span></summary>
-        <div class="conf"><small>Tempo-Sicherheit</small><div class="mini"><i id="confFill"></i></div></div>
+      <div class="grp" id="secAnalysis">
+        <h3>Was die Automatik hört</h3>
         <div class="meters" id="meters"></div>
         <div class="mood">
+          <div><small>Tempo sicher</small><div class="mini"><i id="confFill"></i></div></div>
           <div><small>Energie</small><div class="mini"><i id="arFill"></i></div></div>
           <div><small>Klang hell</small><div class="mini"><i id="brFill"></i></div></div>
         </div>
-        <p class="muted small">Zeigt, was die Automatik hört: Spektrum, wie sicher das Tempo erkannt ist, Energie und Klangfarbe. Daraus wählen Autopilot, Stil-Erkennung und Farbe nach Stimmung.</p>
-      </details>
-    </section>
-    <!-- Farbe -->
-    <section class="card" id="secColor">
-      <h2>Farbe</h2>
-      <div class="row"><button id="btnAutoPal" class="btn toggle">Farbe nach Stimmung</button></div>
-      <div class="palettes" id="palettes"></div>
-      <label class="slider">Farbton <output id="oHue"></output>
-        <input id="inHue" type="range" min="-180" max="180" step="1"></label>
-      <label class="slider">Sättigung <output id="oSat"></output>
-        <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
-    </section>
-    </div>
-    <div class="col c-pv">
-    <!-- Vorschau -->
-    <section class="card" id="secPreview">
-      <h2>Vorschau <span class="muted small" id="outState"></span></h2>
-      <div class="pv"><canvas id="preview"></canvas><button id="btnPvFull" class="btn pv-btn" title="Vorschau im Vollbild">Vollbild</button></div>
-    </section>
-    <!-- Stil -->
-    <section class="card" id="secStyle">
-      <h2>Stil <span class="muted small" id="styleState"></span></h2>
-      <div class="styles" id="styles"></div>
-      <p class="muted small">Auto erkennt den Stil aus Tempo, Energie und Rhythmusdichte. Ein fester Stil grenzt die Tempo-Erkennung ein und setzt Modi, Farben, Tempo und Blitze passend.</p>
-    </section>
-    </div>
-    <!-- Organismus -->
-    <section class="card" id="secOrg">
-      <h2>Organismus <span class="muted small" id="orgState"></span></h2>
-      <div class="org-main">
-        <div class="row big">
-          <button id="btnOrg" class="btn toggle org">Organismus</button>
-          <button id="btnOrgHold" class="btn toggle" title="Aktuelle Gattung bleibt, keine Pointen">Halten</button>
-          <button id="btnOrgNext" class="btn" title="Neue Gattung auf dem nächsten Taktanfang (Taste .)">Nächstes Kapitel</button>
-        </div>
-        <div class="org-status" id="orgStatus"></div>
-        <div class="org-bars">
-          <div><small>Kapitel</small><div class="mini"><i id="orgChap"></i></div></div>
-          <div><small>Spannung</small><div class="mini"><i id="orgTension"></i></div></div>
-          <div><small>Lautstärke im Abend</small><div class="mini"><i id="orgLoud"></i></div></div>
-        </div>
       </div>
-      <div class="org-phase">
-        <div class="segs" id="orgDrive"></div>
-        <label class="slider">Partyphase <output id="oOrgPhase"></output>
-          <input id="inOrgPhase" type="range" min="0" max="6" step="0.01"></label>
-        <div class="stations" id="orgStations"></div>
-        <label class="slider" id="orgDwellRow" title="Folgt Musik: so lange bleibt eine Phase mindestens">Phase dauert mindestens <output id="oOrgPhaseMin"></output>
-          <input id="inOrgPhaseMin" type="range" min="1" max="20" step="1"></label>
-        <div class="row" id="orgEveRow">
-          <label class="inline">Abend dauert <select id="selOrgHours"></select> h</label>
-          <button id="btnOrgEve" class="btn" title="Abendverlauf und Peak-Gedächtnis neu beginnen">Abend neu starten</button>
-        </div>
-      </div>
-      <div class="org-mood">
-        <small class="muted">Stimmung</small>
-        <div class="segs" id="orgMoods"></div>
-        <label class="slider" title="wie lange eine Gattung bleibt, bevor die nächste aus ihr wächst">Kapitellänge <output id="oOrgChapter"></output>
-          <input id="inOrgChapter" type="range" min="0" max="10" step="0.5"></label>
-        <label class="slider" title="jedes Kapitel wächst von einem Keim aus, wird größer und verzweigter und endet mit Urknall oder Auflösung (0 = aus)">Fortschritt <output id="oOrgGrowth"></output>
-          <input id="inOrgGrowth" type="range" min="0" max="1" step="0.01"></label>
-        <label class="slider" title="durchgehend lebende Ebene: Zellen, Korallen, Adern wachsen, teilen sich, vergehen">Lebensebene <output id="oOrgLifeLayer"></output>
-          <input id="inOrgLifeLayer" type="range" min="0" max="1" step="0.01"></label>
-        <label class="slider" title="wie schnell sich Kapitel ablösen und das Genom wandert">Lebendigkeit <output id="oOrgLife"></output>
-          <input id="inOrgLife" type="range" min="0" max="1" step="0.01"></label>
-        <label class="slider" title="wie oft Pointen kommen (0 = nie)">Überraschung <output id="oOrgSurprise"></output>
-          <input id="inOrgSurprise" type="range" min="0" max="1" step="0.01"></label>
-      </div>
-      <details class="fold org-log"><summary><span class="muted small">Verlauf</span></summary><ol id="orgLog"></ol></details>
-      <p class="muted small">Organismus ersetzt den Autopiloten: Jede Gattung (Modus) wächst über viele Takte aus einer verwandten heraus, Farben folgen einem Lebenszyklus entlang der Partyphase, je Kapitel ein Spannungsbogen, der sich auf dem Drop auflöst, selten eine Pointe auf dem Taktanfang. „Folgt Musik“ erkennt Phase und Stimmung aus Tempo, Lautstärke im Vergleich zum bisherigen Abend, Perkussivität und Klangfarbe; die Knöpfe übersteuern.</p>
     </section>
-    <!-- Clips -->
-    <section class="card" id="secClips">
-      <h2>Clips <span class="muted small" id="clipState"></span></h2>
-      <div class="row big"><button id="btnClipsMaster" class="btn toggle">Clips an</button></div>
+
+    <section class="card pane side" id="secClips" data-pane="clips">
       <div class="row">
-        <button id="btnClipDir" class="btn primary hidden">Clip-Ordner wählen</button>
         <button id="btnClipDirLoad" class="btn primary hidden">Ordner verbinden</button>
+        <button id="btnClipDir" class="btn primary hidden">Clip-Ordner wählen</button>
         <label class="btn primary file hidden" id="lblClipDir">Clip-Ordner wählen<input id="inClipDir" type="file" webkitdirectory multiple></label>
         <label class="btn file" id="lblClips">Einzelne Clips<input id="inClips" type="file" accept="video/*,.mov,.mp4,.m4v,.webm" multiple></label>
-        <button id="btnClipsOn" class="btn toggle">Clip-Modi einmischen</button>
-        <button id="btnClipOnly" class="btn toggle">Nur Clip-Modi</button>
       </div>
-      <div class="clips" id="clipList"></div>
-      <!-- Ausgewaehlten Clip einstellen: eine feste Darstellung, Stil, Tempo, Hintergrund -->
-      <div class="clip-edit hidden" id="clipEdit">
-        <div class="ce-head"><span class="muted small">Clip einstellen</span><b id="ceName"></b><button id="ceRemove" class="btn">Entfernen</button></div>
-        <div class="segs" id="ceLook"></div>
-        <div class="ce-row">
-          <label class="inline">Stil <select id="ceStyle"></select></label>
-          <button id="ceBg" class="btn toggle">Auch als Hintergrund</button>
+      <p class="muted small" id="clipState"></p>
+      <div id="clipBody">
+        <div class="grp">
+          <h3>Verwendung</h3>
+          <div class="segs four" id="clipUse"></div>
         </div>
-        <label class="slider">Tempo dieses Clips <output id="oCeSpeed"></output>
-          <input id="inCeSpeed" type="range" min="0" max="4" step="0.05"></label>
+        <div class="clips" id="clipList"></div>
+        <!-- Ausgewaehlten Clip einstellen: eine feste Darstellung, Stil, Tempo, Hintergrund -->
+        <div class="clip-edit hidden" id="clipEdit">
+          <div class="ce-head"><b id="ceName"></b><button id="ceRemove" class="btn">Entfernen</button></div>
+          <div class="segs" id="ceLook"></div>
+          <div class="cols2">
+            <label class="inline">Nur bei <select id="ceStyle"></select></label>
+            <button id="ceBg" class="btn toggle">Als Hintergrund</button>
+          </div>
+          <label class="slider">Tempo dieses Clips <output id="oCeSpeed"></output>
+            <input id="inCeSpeed" type="range" min="0" max="4" step="0.05"></label>
+        </div>
+        <div class="grp">
+          <h3>Alle Clips</h3>
+          <div class="cols2">
+            <label class="inline">Wechsel <select id="selClipBars"></select></label>
+            <button id="btnClipNext" class="btn" title="Taste V">Nächster Clip</button>
+          </div>
+          <label class="slider">Hintergrund-Stärke <output id="oClipBg"></output>
+            <input id="inClipBg" type="range" min="0" max="1" step="0.01"></label>
+          <label class="slider" id="rowClipShare">Anteil im Autopilot <output id="oClipShare"></output>
+            <input id="inClipShare" type="range" min="0" max="1" step="0.05"></label>
+          <label class="slider">Überblendung <output id="oClipFade"></output>
+            <input id="inClipFade" type="range" min="0.5" max="15" step="0.5"></label>
+          <label class="slider">Abspieltempo <output id="oClipSpeed"></output>
+            <input id="inClipSpeed" type="range" min="0.1" max="4" step="0.05"></label>
+          <button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button>
+        </div>
       </div>
-      <div class="row">
-        <button id="btnClipAuto" class="btn toggle">Clip-Wechsel</button>
-        <label class="inline">alle <select id="selClipBars"></select> Takte</label>
-        <button id="btnClipNext" class="btn">Nächster</button>
+      <p class="help">Ordner einmal wählen, beim nächsten Start reicht „Ordner verbinden“ (Chrome, Edge). Videos lassen sich auch aufs Steuerpult ziehen. Sie bleiben auf diesem Gerät. Jeder Clip merkt sich seine Darstellung: Clip antippen und einstellen.</p>
+    </section>
+
+    <section class="card pane side" id="secSys" data-pane="system">
+      <div class="grp">
+        <h3>Bildschärfe</h3>
+        <div class="segs" id="quality"></div>
       </div>
-      <label class="slider">Als Hintergrund (Tiefe) <output id="oClipBg"></output>
-        <input id="inClipBg" type="range" min="0" max="1" step="0.01"></label>
-      <label class="slider">Clip-Anteil im Autopilot <output id="oClipShare"></output>
-        <input id="inClipShare" type="range" min="0" max="1" step="0.05"></label>
-      <label class="slider">Clip-Übergang <output id="oClipFade"></output>
-        <input id="inClipFade" type="range" min="0.5" max="15" step="0.5"></label>
-      <label class="slider">Abspieltempo <output id="oClipSpeed"></output>
-        <input id="inClipSpeed" type="range" min="0.1" max="4" step="0.05"></label>
-      <div class="row presets" id="speedPresets"></div>
-      <div class="row"><button id="btnClipReact" class="btn toggle">Tempo folgt Musik</button></div>
-      <p class="muted small">Clip-Ordner einmal wählen, danach reicht beim Start „Ordner verbinden“ (Chrome/Edge). Sonst Videos hierher ziehen oder „Einzelne Clips“. Sie bleiben auf diesem Gerät, in voller Qualität, nichts wird hochgeladen. Nach Neuladen der Seite neu wählen. Hochformat wird seitlich gespiegelt angesetzt. Jeder Clip hat eine feste Darstellung: Clip antippen und unter „Clip einstellen“ wählen. Mit „Stil“ läuft ein Clip nur in diesem Stil.</p>
+      <div class="grp">
+        <h3>Leistung</h3>
+        <select id="selPerf" aria-label="Leistung"></select>
+        <p class="muted small">Automatisch: Tablet und Handy leicht, Rechner voll. Ein Wechsel lädt die Seite neu.</p>
+      </div>
+      <div class="grp">
+        <h3>Blitzschutz</h3>
+        <p class="muted small" id="limitsInfo"></p>
+      </div>
+      <div class="grp" id="keys">
+        <h3>Tasten</h3>
+        <dl class="keys">
+          <dt>Leertaste</dt><dd>Strobe (halten)</dd><dt>B</dt><dd>Blackout</dd><dt>F</dt><dd>Vollbild</dd>
+          <dt>A</dt><dd>Autopilot</dd><dt>D</dt><dd>Organismus</dd><dt>.</dt><dd>nächstes Kapitel</dd>
+          <dt>S</dt><dd>Musikstil</dd><dt>C</dt><dd>Auswahl</dd><dt>T, L</dt><dd>Tap, Lock</dd>
+          <dt>V, X</dt><dd>nächster Clip, Clips an/aus</dd><dt>H J K N</dt><dd>Clip-Modi</dd>
+        </dl>
+        <p class="muted small">Die Taste jedes Modus steht auf seiner Kachel.</p>
+      </div>
+      <p class="muted small" id="build"></p>
+    </section>
+
+    <!-- Immer sichtbar -->
+    <section class="live" id="secLive">
+      <div class="card" id="secPreview">
+        <div class="pv"><canvas id="preview"></canvas><span class="pv-cap" id="outState"></span><button id="btnPvFull" class="btn pv-btn" title="Vorschau im Vollbild">Vollbild</button></div>
+      </div>
+      <div class="cols2" id="secPanic">
+        <button id="btnStrobe" class="btn strobe" title="Leertaste">Strobe<small id="strobeInfo">halten</small></button>
+        <button id="btnBlack" class="btn toggle danger" title="Taste B">Blackout</button>
+      </div>
+      <div class="card pane" id="secColor" data-pane="farbe">
+        <h3>Farbe und Licht</h3>
+        <div class="palettes" id="palettes"></div>
+        <label class="slider">Helligkeit <output id="oInt"></output>
+          <input id="inInt" type="range" min="0" max="1" step="0.01"></label>
+        <label class="slider">Farbton <output id="oHue"></output>
+          <input id="inHue" type="range" min="-180" max="180" step="1" data-zero="0"></label>
+        <label class="slider">Sättigung <output id="oSat"></output>
+          <input id="inSat" type="range" min="0" max="1.6" step="0.01"></label>
+      </div>
     </section>
   </div>
-
-  <footer class="muted small" id="keys">Tasten: 1–0, Q W E R Z U I G O P Y Ö Ä Modus · H J K N Clip-Modi · V nächster Clip · X Clips an/aus · C Charakter · S Stil · A Autopilot · D Organismus · . nächstes Kapitel · B Blackout · Leertaste Strobe (halten) · T Tap · L Lock · F Vollbild</footer>
 </div>
 
 <script>
@@ -269,20 +303,21 @@ addEventListener('error', function (e) {
   b.className = 'boot err';
 });
 </script>
-<script src="js/flags.js?v=36"></script>
-<script src="js/theme.js?v=36"></script>
-<script src="js/perf.js?v=36"></script>
-<script src="js/safety.js?v=36"></script>
-<script src="js/audio.js?v=36"></script>
-<script src="js/shaders.js?v=36"></script>
-<script src="js/clips.js?v=36"></script>
-<script src="js/reef.js?v=36"></script>
-<script src="js/body-shaders.js?v=36"></script>
-<script src="js/body.js?v=36"></script>
-<script src="js/renderer.js?v=36"></script>
-<script src="js/autopilot.js?v=36"></script>
-<script src="js/style.js?v=36"></script>
-<script src="js/organism.js?v=36"></script>
-<script src="js/app.js?v=36"></script>
+<script src="js/flags.js?v=39"></script>
+<script src="js/theme.js?v=39"></script>
+<script src="js/perf.js?v=39"></script>
+<script src="js/thumbs.js?v=39"></script>
+<script src="js/safety.js?v=39"></script>
+<script src="js/audio.js?v=39"></script>
+<script src="js/shaders.js?v=39"></script>
+<script src="js/clips.js?v=39"></script>
+<script src="js/reef.js?v=39"></script>
+<script src="js/body-shaders.js?v=39"></script>
+<script src="js/body.js?v=39"></script>
+<script src="js/renderer.js?v=39"></script>
+<script src="js/autopilot.js?v=39"></script>
+<script src="js/style.js?v=39"></script>
+<script src="js/organism.js?v=39"></script>
+<script src="js/app.js?v=39"></script>
 </body>
 </html>
