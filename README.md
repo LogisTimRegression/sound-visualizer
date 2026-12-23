@@ -129,6 +129,8 @@ Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind abgeschaltet
 
 Bildqualität im Steuerpult (Karte Ausgabe): Weich 720p, Scharf 1080p (Standard), Maximal. Die Szene wird intern höchstens so groß gerendert und weich auf die Ausgabe hochskaliert. Die Auflösung regelt sich automatisch herunter, wenn die Bildrate unter ~50 fps fällt. Die Vorschau im Steuerpult läuft gedrosselt, solange das Ausgabefenster offen ist. Werte in `js/theme.js` (`render.maxRenderPixels`, `startScale`), Nachleuchten abschaltbar in `js/flags.js` (`feedback`).
 
+**3D-Modi (Riff)** regeln ihre Auflösung getrennt von den weichen Modi und werden nie gröber als `reef.minScale` (Werte in `js/theme.js` unter `reef`), Kanten werden geglättet (`smoothEdges` in `js/flags.js`). Bringt weniger Auflösung kein Tempo, etwa weil der Stromsparmodus auf 30 Bilder pro Sekunde drosselt, stellt die Automatik die Auflösung wieder her.
+
 **Leistungsstufen** (`js/perf.js`, Werte in `js/theme.js` unter `perf`): *Voll* für Rechner, *Leicht* für Tablets und Handys (automatisch erkannt), *Minimal* als Notbetrieb. Umschalten in der Karte Ausgabe oder per URL: `?perf=lite`, `?perf=mini`, `?perf=full`, `?perf=auto`. Bricht der Browser einen Start ab oder entzieht er die Grafik, startet die Seite beim nächsten Mal eine Stufe leichter (gilt eine Woche oder bis zur eigenen Wahl).
 
 Modi werden erst übersetzt, wenn sie gebraucht werden. Bis der neue bereit ist, läuft das bisherige Bild weiter. Auf dem Rechner werden die übrigen Modi nach dem Start im Hintergrund vorbereitet. Kann ein Gerät einen Modus nicht, wird nur dieser übersprungen. Fehler beim Start stehen auf dem Bildschirm.

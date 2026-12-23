@@ -47,12 +47,12 @@ SV.theme = {
     full: { name: 'Voll', precompile: true },
     lite: { name: 'Leicht', precompile: false, theme: {
       render: { startScale: 0.7, previewPixelRatio: 0.5, quality: { soft: 960 * 540, sharp: 1280 * 800, max: 1920 * 1080 } },
-      reef: { maxPixels: 800 * 500 },
+      reef: { maxPixels: 1280 * 960, startScale: 0.8 },
       organism: { body: { flowGrid: 96, massGrid: 240, glowGrid: 54, pressure: 10, spores: 36 } }
     } },
     mini: { name: 'Minimal', precompile: false, theme: {
       render: { startScale: 0.6, previewPixelRatio: 0.4, quality: { soft: 640 * 400, sharp: 854 * 534, max: 1280 * 800 } },
-      reef: { maxPixels: 560 * 350 },
+      reef: { maxPixels: 800 * 600, startScale: 0.8 },
       organism: { body: { flowGrid: 72, massGrid: 176, glowGrid: 40, pressure: 8, spores: 24 } }
     } }
   },
@@ -92,7 +92,10 @@ SV.theme = {
 
   // Riff (js/reef.js): Lebenslauf der Gebilde und Lichtregie
   reef: {
-    maxPixels: 1280 * 720,   // Raymarching ist teuer, darueber wird hochskaliert
+    maxPixels: 1920 * 1080,  // Raymarching ist teuer, darueber wird hochskaliert
+    startScale: 0.82,        // Anteil davon (je Kante), mit dem das Riff beginnt
+    minScale: 0.6,           // groeber wird es nie, Schaerfe geht hier vor Bildrate
+    minFps: 40,              // erst darunter wird die Aufloesung gesenkt
     trip: 0.35,              // Psychedelik wirkt hier gedaempft (bei voller Staerke zerreisst sie das 3D-Bild)
     camYaw: 0.42, camPitch: 0.16,   // Kamera: Schwenk und Neigung (rad)
     fill: [0.82, 0.47],      // Bildfuellung: halbe Breite und Hoehe des Riffs in Bildhoehen (0,5 = Bildrand oben)

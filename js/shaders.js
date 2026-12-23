@@ -697,8 +697,25 @@ vec3 bgAt(vec2 uv, vec3 fg){
   c = mix(c, c * (0.4 + 1.4 * fg / max(fl, 0.05)), clamp(fl * 3.0, 0.0, 0.5));
   return c * uBg * (0.6 + 0.45 * uLevel + 0.3 * uPulse);
 }
+// 3D-Modi haben harte Kanten: entlang der Kante mitteln (FXAA), damit beim Hochskalieren keine Treppen bleiben
+uniform vec3 uEdge;        // 1/Breite, 1/Hoehe des internen Bildes, Staerke
+vec3 smoothEdge(vec2 uv, vec3 m){
+  vec2 px = uEdge.xy;
+  float a = luma(texture2D(uTex, uv + px * vec2(-1.0, -1.0)).rgb), b = luma(texture2D(uTex, uv + px * vec2(1.0, -1.0)).rgb),
+        c = luma(texture2D(uTex, uv + px * vec2(-1.0, 1.0)).rgb), d = luma(texture2D(uTex, uv + px).rgb), l = luma(m);
+  float lo = min(l, min(min(a, b), min(c, d))), hi = max(l, max(max(a, b), max(c, d)));
+  if (hi - lo < max(0.03, hi * 0.1)) return m;
+  vec2 dir = vec2((c + d) - (a + b), (a + c) - (b + d));
+  float r = max((a + b + c + d) * 0.03, 0.008);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + r), -6.0, 6.0) * px;
+  vec3 A = 0.5 * (texture2D(uTex, uv - dir / 6.0).rgb + texture2D(uTex, uv + dir / 6.0).rgb);
+  vec3 B = A * 0.5 + 0.25 * (texture2D(uTex, uv - dir * 0.5).rgb + texture2D(uTex, uv + dir * 0.5).rgb);
+  float lb = luma(B);
+  return mix(m, lb < lo || lb > hi ? A : B, uEdge.z);
+}
 vec3 S(vec2 uv){
   vec3 a = texture2D(uTex, uv).rgb;
+  if (uEdge.z > 0.01) a = smoothEdge(uv, a);
   if (uBg < 0.001) return a;
   vec3 b = bgAt(uv, a);
   return 1.0 - (1.0 - a) * (1.0 - b);
