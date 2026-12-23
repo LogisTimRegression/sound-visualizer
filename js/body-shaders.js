@@ -301,11 +301,19 @@ void main(){
   // draussen: dieselbe Welt, fern und gedaempft. Bei schneller Stroemung ueber den Weg des Bildes gemittelt und
   // schwaecher aufgenommen, sonst stempelt jedes Einzelbild eine Kopie und es entstehen Leitern
   float step1 = length(way);
-  if (in1 < 1.0 && step1 > 0.002) {
+  if (in1 < 1.0 && step1 > 0.002 && gone < 0.5) {
     vec2 w = way / vec2(uAsp, 1.0) / 6.0;
     s = vec3(0.0);
     for (int i = 0; i < 6; i++) s += texture2D(uSa, 1.0 - abs(1.0 - mod(q - w * (float(i) + 0.5), 2.0))).rgb / 6.0;
     if (uTwo > 0.5) s = mix(s, texture2D(uSb, q).rgb, smoothstep(0.1, 0.9, x.w));
+  }
+  // Was von ausserhalb hereinstroemt, kommt unscharf: scharfe Linien ergaeben je Einzelbild einen versetzten Streifen
+  if (in1 < 1.0 && gone > 0.5) {
+    s = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.4, l = 0.24 * sqrt((float(i) + 0.5) / 16.0);
+      s += texture2D(uSa, 1.0 - abs(1.0 - mod(q + vec2(cos(a) / uAsp, sin(a)) * l, 2.0))).rgb / 16.0;
+    }
   }
   c = mix(c, s * uHab, max((1.0 - exp(-uDt / uPig.z)) * exp(-step1 * 60.0), gone) * (1.0 - in1));
   gl_FragColor = vec4(c, 1.0);
