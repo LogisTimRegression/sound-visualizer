@@ -286,6 +286,7 @@ void main(){
 SV.LIFE_SIM = `
 uniform sampler2D uA, uB, uMass;   // uMass: Koerper des Organismus, nur darin gibt es Leben
 uniform float uMassOn;
+uniform vec3 uBodyC;     // Ursprung des Koerpers (Bildhoehen), Bild -> Gitter des Koerpers
 uniform vec2 uGrid;
 uniform float uPass, uInit, uT;
 uniform vec4 uFK;        // feed A, kill A, feed B, kill B
@@ -323,11 +324,20 @@ void main(){
     float fa = 3.0 * sin(P2.x + 0.7 * sin(1.3 * P2.y + uT * 0.011) + uT * 0.013) + 3.0 * cos(0.9 * P2.y + 0.6 * cos(1.1 * P2.x - uT * 0.009) - uT * 0.009);
     vec2 q = uv - vec2(cos(fa), sin(fa)) * px * uFlowD.x;
     c = S(q);
+    // im Koerper: grosse Zellen im dicken Kern, kleine am Rand, dazwischen nackte Haut (Organe statt Noppenraster)
+    float ds = 1.0, bare = 0.0;
+    if (uMassOn > 0.5) {
+      vec2 mh = texture2D(uMass, (uv - 0.5) * uBodyC.z + 0.5).rg, bp = (uv - 0.5) * vec2(asp, 1.0) - uBodyC.xy;
+      float org = vnoise(bp * 2.4 + uT * 0.004 + 3.0) + 0.4 * vnoise(bp * 6.0 - uT * 0.003);
+      ds = mix(0.28, 1.0, smoothstep(0.3, 0.85, mh.y) * smoothstep(0.35, 0.95, org));
+      bare = 0.03 * smoothstep(0.6, 0.3, mh.x) + 0.02 * smoothstep(0.78, 0.6, org);
+    }
     vec4 lap = -c
       + 0.2 * (S(q + vec2(px.x, 0.0)) + S(q - vec2(px.x, 0.0)) + S(q + vec2(0.0, px.y)) + S(q - vec2(0.0, px.y)))
       + 0.05 * (S(q + px) + S(q - px) + S(q + vec2(px.x, -px.y)) + S(q + vec2(-px.x, px.y)));
     // Wuestenzonen wandern durchs Bild: dort stirbt Leben ab, anderswo waechst es nach (Ebbe und Flut)
     float desert = smoothstep(0.55, 0.8, vnoise(uv * vec2(asp, 1.0) * 1.3 + vec2(-uT * 0.006, uT * 0.004) + 7.0)) * uFlowD.y;
+    lap *= ds; desert += bare;
     float u = c.x, a = c.y, b = c.z;
     float ra = u * a * a, rb = u * b * b;
     float share = b / (a + b + 1e-3);
@@ -340,7 +350,6 @@ void main(){
       float grr = length(gd) * (0.85 + 0.3 * vnoise(gd * 3.0 + 5.0));
       desert += smoothstep(uGrowL.z - 0.08, uGrowL.z + 0.08, grr) * 0.03 * uGrowL.w;
     }
-    if (uMassOn > 0.5) desert += 0.03 * smoothstep(0.6, 0.3, texture2D(uMass, uv).r);
     c.y = a + 0.5 * lap.y + ra - (uFK.x + uFK.y + desert) * a - ab * uInter.y;
     c.z = b + 0.5 * lap.z + rb - (uFK.z + uFK.w + desert) * b - ab * uInter.z;
     c.w = c.w * 0.965 + a * b * 6.0;

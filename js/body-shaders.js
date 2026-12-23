@@ -1,14 +1,16 @@
 /* Koerper des Organismus: eine zaehe Fluessigkeit, in der Bild, Lebewesen, Partikel und Ereignisse derselbe Stoff sind.
    Alles liest dasselbe Geschwindigkeitsfeld. Reihenfolge je Bild (js/body.js):
    Stroemung -> Masse -> Verformung/Glut/neue Gattung -> Pigment -> Sporen -> Beleuchtung.
-   Koordinaten p: Bildmitte 0, Einheit = Bildhoehe. */
+   Koordinaten p: Bildmitte 0, Einheit = Bildhoehe. Die Gitter (Stroemung, Masse, Verformung) reichen rundum etwas
+   ueber das Bild hinaus (GUARD), damit am Bildrand nichts einlaeuft, was nur aus wiederholten Randpunkten besteht. */
 window.SV = window.SV || {};
 
 SV.BODY = (function () {
+  const GUARD = 1.2, GUARD_S = GUARD.toFixed(3);
   const LIB = `
 precision highp sampler2D;
 uniform vec2 uPx;      // 1 / Zielgroesse
-uniform float uAsp, uDt, uTime;
+uniform float uAsp, uDt, uTime, uGB;   // uGB: Ausdehnung des Ziels (Gitter GUARD, Bild 1)
 float sq(float x){ return x * x; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -17,8 +19,10 @@ float vnoise(vec2 p){
 }
 float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; a *= 0.5; } return s / 0.9375; }
 float fbm2(vec2 p){ return (vnoise(p) + 0.5 * vnoise(p * 2.1 + 3.7)) / 1.5; }
-vec2 toP(vec2 uv){ return (uv - 0.5) * vec2(uAsp, 1.0); }
-vec2 toUV(vec2 p){ return p / vec2(uAsp, 1.0) + 0.5; }
+vec2 toP(vec2 uv){ return (uv - 0.5) * vec2(uAsp, 1.0) * uGB; }
+vec2 toUV(vec2 p){ return p / (vec2(uAsp, 1.0) * uGB) + 0.5; }
+vec2 G(vec2 uv){ return (uv - 0.5) / ${GUARD_S} + 0.5; }     // Bild -> Gitter
+vec2 UG(vec2 uv){ return (uv - 0.5) * ${GUARD_S} + 0.5; }    // Gitter -> Bild
 `;
 
   /* Ereignisse: jede Art hat eine "Ankunftsstrecke" ph(p). Die Front steht dort, wo ph = R ist, und R beschleunigt.
@@ -52,16 +56,47 @@ float ph(vec2 p){
 }
 `;
 
+  /* Gestalt: ein Kern (dazu bis zu zwei Knospen, die sich abloesen und wieder verschmelzen) und Arme, die vorfliessen,
+     sich verzweigen und zurueckziehen. body.js fuehrt sie; hier wird daraus ein weich verschmolzenes Feld:
+     > 0 innen, Betrag = Tiefe unter der Oberflaeche in Bildhoehen. */
+  const FORM = `
+#define ARMS 15
+uniform vec4 uArm[ARMS];   // Ansatz x, y, Richtung, Laenge
+uniform vec4 uArmB[ARMS];  // Kruemmung, Breite, Tempo der Spitze, Phase
+uniform vec3 uCore[3];     // x, y, Radius
+float arm(vec2 p, vec4 a, vec4 b, out vec2 tn, out float s){
+  vec2 e = vec2(cos(a.z), sin(a.z)), n = vec2(-e.y, e.x), d = p - a.xy;
+  float L = a.w, x = dot(d, e), y = dot(d, n), X = clamp(x, 0.0, L);
+  float w = X * 6.0 - uTime * 1.1 + b.w, am = 0.05 * smoothstep(0.0, 0.5, X);
+  float c = b.x * X * X + am * sin(w), c1 = 2.0 * b.x * X + am * 6.0 * cos(w);
+  float dist = length(vec2(x - X, (y - c) / sqrt(1.0 + c1 * c1)));
+  tn = normalize(e + n * c1); s = X / max(L, 1e-3);
+  float r = b.y * (1.25 - 0.95 * s + 0.4 * exp(-sq((s - 0.95) / 0.1))) * smoothstep(0.0, 0.16, L);   // schlank, an der Spitze ein Tropfen
+  return r - dist + log(0.03 + smoothstep(0.03, 0.22, X)) / 14.0;   // im Kern zaehlt nur der Kern, sonst blaeht jeder Arm ihn auf
+}
+float formField(vec2 p){
+  float e = 0.0, s; vec2 tn;
+  for (int i = 0; i < 3; i++) if (uCore[i].z > 0.004) { vec2 d = p - uCore[i].xy; e += exp(14.0 * (uCore[i].z - length(d) * (1.0 + 0.16 * sin(atan(d.y, d.x) * 2.0 + uTime * 0.23 + float(i))))); }
+  for (int i = 0; i < ARMS; i++) if (uArm[i].w > 0.01) e += exp(14.0 * arm(p, uArm[i], uArmB[i], tn, s));
+  return log(e + 1e-6) / 14.0;
+}
+`;
+
   const DRIVE = `
 uniform sampler2D uV;
 uniform vec4 uBase;    // Grundstroemung, Kick, Unruhe, Koernung
 uniform vec2 uHeart;
-float psi(vec2 p){ float t = uTime * 0.09; return vnoise(p * 1.5 + vec2(t, -t * 0.7)) + 0.4 * vnoise(p * 3.7 + vec2(-t * 1.3, t) + 9.0); }
+float psi(vec2 p){ float t = uTime * 0.09; return vnoise(mat2(0.83, 0.56, -0.56, 0.83) * p * 1.5 + vec2(t, -t * 0.7)) + 0.4 * vnoise(mat2(0.38, 0.92, -0.92, 0.38) * p * 3.7 + vec2(-t * 1.3, t) + 9.0); }
 vec2 drive(vec2 p){
   const float h = 0.02;
   vec2 v = vec2(psi(p + vec2(0.0, h)) - psi(p - vec2(0.0, h)), -psi(p + vec2(h, 0.0)) + psi(p - vec2(h, 0.0))) / (2.0 * h) * uBase.x;
   vec2 hd = p - uHeart;
   v += hd * uBase.y * exp(-dot(hd, hd) * 5.0);                 // Bass drueckt aus dem Herz nach aussen
+  // Arme schieben Stoff: wo eine Spitze vorfliesst, stroemt es mit (und beim Zurueckziehen zurueck)
+  for (int i = 0; i < ARMS; i++) if (uArm[i].w > 0.02) {
+    vec2 tn; float s, f = arm(p, uArm[i], uArmB[i], tn, s);
+    v += tn * clamp(uArmB[i].z, -0.3, 0.45) * smoothstep(-0.05, 0.03, f) * smoothstep(0.15, 0.9, s);
+  }
   vec2 d = p - uEp.xy, e = vec2(cos(uEp.z), sin(uEp.z)), n = vec2(-e.y, e.x);
   float r = length(d), x = dot(d, e), y = dot(d, n);
   // Ankuendigung: jedes Ereignis holt in seiner eigenen Weise Schwung
@@ -71,7 +106,7 @@ vec2 drive(vec2 p){
     else if (uEk > 2.5 && uEk < 3.5) v -= e * q * 0.16;                                // Flut: das Wasser zieht sich zurueck
     else if (uEk > 3.5 && uEk < 4.5) v += (e * x - n * y) * q * 0.3;                   // Teilung: streckt sich
     else if (uEk > 6.5) v += n * x * q * 0.3 - e * y * q * 0.3;                        // Haeutung: verdreht sich
-    else v += (-d * 0.55 + vec2(-d.y, d.x) * (uEk > 0.5 && uEk < 1.5 ? 0.5 : 0.12)) * q;  // sonst: zieht sich zusammen
+    else v += (-d * 0.32 + vec2(-d.y, d.x) * (uEk > 0.5 && uEk < 1.5 ? 0.5 : 0.12)) * q;  // sonst: zieht sich zusammen
     float z = uTime * 7.0;
     v += (vec2(vnoise(p * 9.0 + z), vnoise(p * 9.0 - z + 5.0)) - 0.5) * 0.22 * q * uPre;  // Zittern
   }
@@ -102,12 +137,13 @@ vec2 drive(vec2 p){
 
   return {
     // Geschwindigkeit: mit sich selbst treiben, Wirbel erhalten, einen Teil des Antriebs als Schwung behalten
-    advect: LIB + EV + DRIVE + `
+    advect: LIB + EV + FORM + DRIVE + `
 vec2 V(vec2 uv){ return texture2D(uV, uv).xy; }
 float curl(vec2 uv){ return V(uv + vec2(uPx.x, 0.0)).y - V(uv - vec2(uPx.x, 0.0)).y - V(uv + vec2(0.0, uPx.y)).x + V(uv - vec2(0.0, uPx.y)).x; }
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
-  vec2 v = V(toUV(p - V(uv) * uDt)) * exp(-uDt * 0.8);
+  vec2 bk = toUV(p - V(uv) * uDt), o = uPx * 0.5;
+  vec2 v = mix(V(bk), 0.25 * (V(bk + o) + V(bk - o) + V(bk + vec2(o.x, -o.y)) + V(bk + vec2(-o.x, o.y))), min(1.0, uDt * 12.0)) * exp(-uDt * 0.8);
   float c = curl(uv);
   vec2 g = vec2(abs(curl(uv + vec2(uPx.x, 0.0))) - abs(curl(uv - vec2(uPx.x, 0.0))), abs(curl(uv + vec2(0.0, uPx.y))) - abs(curl(uv - vec2(0.0, uPx.y))));
   g /= length(g) + 1e-4;
@@ -139,38 +175,34 @@ void main(){
   gl_FragColor = vec4(texture2D(uV, uv).xy - 0.5 * g, 0.0, 1.0);
 }`,
     // Gesamtstroemung = Schwung + Antrieb. Nur dieses Feld bewegt Masse, Bild, Lebewesen und Sporen.
-    total: LIB + EV + DRIVE + `
-void main(){ vec2 uv = gl_FragCoord.xy * uPx; gl_FragColor = vec4(texture2D(uV, uv).xy + drive(toP(uv)), 0.0, 1.0); }`,
+    total: LIB + EV + FORM + DRIVE + `
+void main(){
+  vec2 uv = gl_FragCoord.xy * uPx, o = uPx * 0.5;       // vier Zwischenpunkte = 1-2-1-Filter: nimmt das Schachbrett der Druckloesung weg, das sonst Rippen zieht
+  vec2 v = 0.25 * (texture2D(uV, uv + o).xy + texture2D(uV, uv - o).xy + texture2D(uV, uv + vec2(o.x, -o.y)).xy + texture2D(uV, uv + vec2(-o.x, o.y)).xy);
+  gl_FragColor = vec4(v + drive(toP(uv)), 0.0, 1.0);
+}`,
 
     /* Masse (r) und Dicke (g). Phasenfeld: Oberflaechenspannung haelt Kanten glatt und macht Abgerissenes zu Tropfen. */
-    mass: LIB + EV + `
+    mass: LIB + EV + FORM + `
 uniform sampler2D uW, uM, uLife;
 uniform float uLifeH;  // Lebewesen verdicken den Koerper: Beulen aus demselben Stoff statt aufgelegter Formen
-uniform vec4 uPud;     // Pfuetze: Keim x, y, Radius, Zufallswert
-uniform vec4 uSize;    // Groesse des Koerpers, Loecher (Aufloesung), Herz x, y
-uniform float uInit;
+uniform vec4 uSize;    // Loecher (Aufloesung), Druckwelle: Weg seit dem Beat, Staerke; Rauschversatz
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
   vec2 q = toUV(p - texture2D(uW, uv).xy * uDt);
   vec4 c = texture2D(uM, q);
-  vec2 px = uPx, wx = uPx * (3.0 + 4.0 * fract(uTime * 37.7));   // Weite wechselt je Bild, sonst entstehen Riffel
+  vec2 px = uPx;
   float n4 = texture2D(uM, q + vec2(px.x, 0.0)).x + texture2D(uM, q - vec2(px.x, 0.0)).x + texture2D(uM, q + vec2(0.0, px.y)).x + texture2D(uM, q - vec2(0.0, px.y)).x;
-  float an = fract(uTime * 53.3) * 1.5708;                  // Richtung wechselt je Bild: waechst rund statt eckig
-  vec2 w0 = vec2(cos(an), sin(an)), w9 = vec2(-w0.y, w0.x) * wx; w0 *= wx;
-  vec4 w1 = texture2D(uM, q + w0), w2 = texture2D(uM, q - w0), w3 = texture2D(uM, q + w9), w4 = texture2D(uM, q - w9);
-  float near = max(c.x, max(max(w1.x, w2.x), max(w3.x, w4.x)));
   float m = c.x;
-  // Pfuetze: fuellt zuerst die Senken eines unsichtbaren Bodens, schiebt Zungen vor, die sich verbinden
-  vec2 d = p - uPud.xy;
-  float ground = fbm(d * 1.9 + fbm(d * 2.4 + uPud.w) * 0.8 + uPud.w * 0.37);
-  float rr = length(d) * (0.5 + 1.0 * ground);
-  float pud = smoothstep(uPud.z + 0.02, uPud.z - 0.02, rr);
-  // Gestalt: wandernde Buchten und Loecher, damit nie einfach alles voll ist
-  float t = uTime * 0.035;
-  float form = uSize.x + (fbm(mat2(0.8, 0.6, -0.6, 0.8) * p * 1.55 + (vec2(vnoise(p * 3.1 + t), vnoise(p * 3.1 - t + 6.0)) - 0.5) * 0.7 + vec2(t, -t * 0.8) + 11.0) - 0.5) * 1.25 - length((p - uSize.zw) * vec2(0.62, 1.0)) * 0.42;
-  form -= uSize.y * smoothstep(0.35, 0.6, fbm(p * 4.2 - t * 2.0)) * 0.9;
-  float tgt = pud * smoothstep(-0.05, 0.05, form);
-  float rate = tgt > m ? 3.2 * smoothstep(0.03, 0.4, near) : 0.9;
+  // Gestalt mit waessrigem Umriss: Buchten und Zungen wandern, die Aufloesung frisst Loecher hinein
+  float t = uTime * 0.05;
+  vec2 rp = mat2(0.8, 0.6, -0.6, 0.8) * (p - uCore[0].xy);
+  float S = formField(p);
+  float dome = S;
+  S += (fbm(rp * 2.6 + vec2(t, -t * 0.8) + uSize.w) - 0.5) * 0.15;
+  S -= uSize.x * smoothstep(0.3, 0.62, fbm(rp * 5.0 - t * 2.0)) * 0.34;
+  float tgt = smoothstep(-0.012, 0.012, S);
+  float rate = tgt > m ? 2.6 : 1.5;
   float hold = 0.0;
   if (uEt.w > 0.001) {
     float f = ph(p) - uEt.y;
@@ -190,15 +222,18 @@ void main(){
   }
   m += (tgt - m) * min(1.0, rate * uDt) * (1.0 - hold);
   m += (n4 - 4.0 * c.x) * min(0.2, uDt * 5.0);
-  m += 9.0 * m * (1.0 - m) * (m - 0.5) * uDt;
-  m = max(m, smoothstep(0.05, 0.015, length(d) * (0.7 + 0.8 * ground)) * step(uPud.z, 0.5) * step(0.0, uPud.z) * (1.0 - hold));   // Keim
-  if (uInit > 0.5) { m = tgt; c.y = tgt * 0.6; }
-  // Dicke: entspannt sich zu einer Kuppel, am Rand duenn
-  vec3 lfv = texture2D(uLife, uv).rgb;
+  m += 6.0 * m * (1.0 - m) * (m - 0.5) * uDt;
+  m = max(m, smoothstep(0.02, 0.05, S) * smoothstep(0.075, 0.03, length(p - uCore[0].xy)) * (1.0 - hold));   // Keim
+  // Dicke: echte Woelbung aus der Tiefe unter der Oberflaeche, Lebewesen heben die Haut leicht, jeder Schlag laeuft als Welle hindurch
+  vec3 lfv = texture2D(uLife, UG(uv)).rgb;
   vec4 s1 = texture2D(uM, q + px), s2 = texture2D(uM, q - px), s3 = texture2D(uM, q + vec2(px.x, -px.y)), s4 = texture2D(uM, q + vec2(-px.x, px.y));
-  float hw = 0.25 * (w1.y + w2.y + w3.y + w4.y), hn = 0.25 * (s1.y + s2.y + s3.y + s4.y);   // weit fuer die Kuppel, eng gegen Riffelung
-  float h = mix(hw, hn, 0.6) * 0.95 + m * 0.05 * (0.62 + 1.15 * uLifeH * smoothstep(0.05, 0.9, max(lfv.r, lfv.g)));
-  h = mix(c.y, h, min(1.0, uDt * 40.0)) * smoothstep(0.0, 0.3, m);
+  float hn = 0.25 * (s1.y + s2.y + s3.y + s4.y)
+    , hw = 0.25 * (texture2D(uM, q + vec2(px.x, 0.0) * 1.6).y + texture2D(uM, q - vec2(px.x, 0.0) * 1.6).y + texture2D(uM, q + vec2(0.0, px.y) * 1.6).y + texture2D(uM, q - vec2(0.0, px.y) * 1.6).y);
+  float wave = exp(-sq((length(p - uCore[0].xy) - uSize.y) / 0.09)) * uSize.z;
+  float ht = sqrt(clamp(dome + 0.03, 0.0, 0.36) / 0.36) * (0.86 + 0.28 * fbm2(rp * 4.0 + 3.0 + t)) + wave * 0.16 + 0.10 * uLifeH * smoothstep(0.1, 0.9, max(lfv.r, lfv.g));
+  ht = max(ht, 0.22) * smoothstep(0.1, 0.75, m);
+  float h = mix(c.y, mix(hn, hw, 0.5), min(0.6, uDt * 18.0));   // Mitte bleibt beteiligt, sonst entstehen Rippen
+  h += (ht - h) * min(1.0, uDt * 6.0);
   gl_FragColor = vec4(clamp(m, 0.0, 1.0), clamp(h, 0.0, 1.0), 0.0, 1.0);
 }`,
 
@@ -243,21 +278,44 @@ void main(){
        Ausserhalb verweht Abgerissenes als Rauch in einer gedaempften Ferne derselben Gattung. */
     pigment: LIB + `
 uniform sampler2D uW, uX, uM, uC, uSa, uSb;
+uniform vec2 uImg;     // das Bild haengt am Koerper: sein Ursprung wandert mit dem Kern
 uniform vec4 uPig;     // Aufnahmezeit (s), Verformung, Ausklingen aussen (s), Klarheit (3D-Gattungen)
 uniform float uTwo, uHab;
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
-  vec4 x = texture2D(uX, uv);
-  float m = texture2D(uM, uv).x, h = texture2D(uM, uv).y;
-  vec3 c = texture2D(uC, toUV(p - texture2D(uW, uv).xy * uDt)).rgb;
-  vec2 q = toUV(p + x.xy * uPig.y);
+  vec2 g = G(uv);
+  vec4 x = texture2D(uX, g), mm = texture2D(uM, g);
+  float m = mm.x, h = mm.y, soft = 1.0 - uPig.w;
+  vec2 way = texture2D(uW, g).xy * uDt, back = toUV(p - way);
+  vec3 c = texture2D(uC, back).rgb;
+  vec2 o = max(-back, back - 1.0); float gone = step(0.0, max(o.x, o.y));      // von ausserhalb des Bildes: frisch aufnehmen
+  // Bild in Koerperkoordinaten: haengt am Kern, legt sich um die Woelbung (am Rand gestaucht wie auf einer Kugel)
+  vec2 q = toUV((p - uImg) * mix(1.0, 0.82 + 0.42 * (1.0 - h) * (1.0 - h), soft) + x.xy * uPig.y);
   q = 1.0 - abs(1.0 - mod(q, 2.0));                     // am Rand spiegeln statt verschmieren
   vec3 s = texture2D(uSa, q).rgb;
   if (uTwo > 0.5) s = mix(s, texture2D(uSb, q).rgb, smoothstep(0.1, 0.9, x.w));
-  float in1 = smoothstep(0.15, 0.6, m);
-  float k = (1.0 - exp(-uDt / uPig.x)) * in1;
+  float in1 = max(smoothstep(0.15, 0.6, m), uPig.w);      // 3D-Gattungen sind selbst der Koerper und bleiben ueberall klar
+  float fresh = clamp(x.z * 1.5 + 4.0 * x.w * (1.0 - x.w) + (1.0 - smoothstep(0.55, 0.95, m)), 0.0, 1.0);   // Rand, Glut und Gattungsfront nehmen schnell auf
+  float k = max(1.0 - exp(-uDt / mix(uPig.x, 0.1, fresh)), gone) * in1;
   c = mix(c, s, k);
-  c = mix(c, s * uHab, (1.0 - exp(-uDt / uPig.z)) * (1.0 - in1));   // draussen: dieselbe Welt, fern und gedaempft
+  // draussen: dieselbe Welt, fern und gedaempft. Bei schneller Stroemung ueber den Weg des Bildes gemittelt und
+  // schwaecher aufgenommen, sonst stempelt jedes Einzelbild eine Kopie und es entstehen Leitern
+  float step1 = length(way);
+  if (in1 < 1.0 && step1 > 0.002 && gone < 0.5) {
+    vec2 w = way / vec2(uAsp, 1.0) / 6.0;
+    s = vec3(0.0);
+    for (int i = 0; i < 6; i++) s += texture2D(uSa, 1.0 - abs(1.0 - mod(q - w * (float(i) + 0.5), 2.0))).rgb / 6.0;
+    if (uTwo > 0.5) s = mix(s, texture2D(uSb, q).rgb, smoothstep(0.1, 0.9, x.w));
+  }
+  // Was von ausserhalb hereinstroemt, kommt unscharf: scharfe Linien ergaeben je Einzelbild einen versetzten Streifen
+  if (in1 < 1.0 && gone > 0.5) {
+    s = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.4, l = 0.24 * sqrt((float(i) + 0.5) / 16.0);
+      s += texture2D(uSa, 1.0 - abs(1.0 - mod(q + vec2(cos(a) / uAsp, sin(a)) * l, 2.0))).rgb / 16.0;
+    }
+  }
+  c = mix(c, s * uHab, max((1.0 - exp(-uDt / uPig.z)) * exp(-step1 * 60.0), gone) * (1.0 - in1));
   gl_FragColor = vec4(c, 1.0);
 }`,
 
@@ -270,7 +328,7 @@ vec2 enc(float x){ x = clamp(x, 0.0, 0.9999); float h = floor(x * 255.0) / 255.0
 vec2 T(vec2 i){ vec4 c = texture2D(uL, (clamp(i, vec2(0.0), uLG - 1.0) + 0.5) / uLG); return vec2(dec(c.rg), dec(c.ba)); }
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx;
-  vec2 g = (uv - texture2D(uW, uv).xy * uDt / vec2(uAsp, 1.0)) * uLG - 0.5;
+  vec2 g = (uv - texture2D(uW, G(uv)).xy * uDt / vec2(uAsp, 1.0)) * uLG - 0.5;
   vec2 i = floor(g), f = g - i;
   vec2 v = mix(mix(T(i), T(i + vec2(1.0, 0.0)), f.x), mix(T(i + vec2(0.0, 1.0)), T(i + vec2(1.0, 1.0)), f.x), f.y);
   gl_FragColor = vec4(enc(v.x), enc(v.y));
@@ -289,21 +347,24 @@ void main(){
   float h1 = hash(id * 71.0 + 1.3), h2 = hash(id * 53.0 + 7.7), L = 3.5 + 6.0 * h1;
   float a = (uSp.y + h2 * 50.0) / L, b = (uSp.z + h2 * 50.0) / L;
   bool idle = q.x + q.y < 0.004;
-  if (idle && uSp.x < 0.5) {                               // ruhende Sporen springen als Funken aus frischer Glut
+  if (idle && uSp.x > 0.02 && hash(id * 23.0 + uSp.w * 1.3) < uDt * 3.0 * uSp.x) {      // Sporenflug: der Koerper zerstaeubt
+    vec2 r = vec2(hash(id * 67.0 + uSp.w), hash(id * 41.0 - uSp.w));
+    if (texture2D(uM, G(r)).x > 0.3) q = r;
+  } else if (idle) {                               // ruhende Sporen springen als Funken aus frischer Glut
     vec2 r = vec2(hash(id * 61.0 + uSp.w), hash(id * 47.0 - uSp.w));
-    if (texture2D(uX, r).z > 0.45 && fract((uSp.z + h2 * 50.0) / L) < 0.6) q = r;
+    if (texture2D(uX, G(r)).z > 0.45 && fract((uSp.z + h2 * 50.0) / L) < 0.6 && hash(id * 19.0 + uSp.w * 1.7) < uDt * 5.0) q = r;   // nach und nach, nicht alle auf einmal
   }
   if (floor(a) != floor(b)) {
     q = vec2(0.0);
     for (int i = 0; i < 4; i++) {
       vec2 r = vec2(hash(id * 91.0 + uSp.w + float(i) * 3.1), hash(id * 37.0 - uSp.w + float(i) * 5.7));
-      float m = texture2D(uM, r).x, heat = texture2D(uX, r).z;
+      float m = texture2D(uM, G(r)).x, heat = texture2D(uX, G(r)).z;
       vec3 lf = texture2D(uLife, r).rgb;
       float ok = smoothstep(0.12, 0.3, m) * smoothstep(0.95, 0.7, m) + heat * 1.5 + uSp.x * step(0.2, m) + step(0.5, m) * smoothstep(0.35, 0.8, max(lf.r, lf.g)) * 0.25;
       if (ok > 0.2 + 0.6 * hash(r * 77.0)) q = r;
     }
   } else if (!idle) {
-    vec2 v = texture2D(uW, q).xy * (0.75 + 0.7 * h1);
+    vec2 v = texture2D(uW, G(q)).xy * (0.75 + 0.7 * h1);
     float w = uTime * 0.5 + h2 * 40.0;
     v += vec2(sin(w), cos(w * 1.3)) * 0.012;
     q += v * uDt / vec2(uAsp, 1.0);
@@ -313,7 +374,8 @@ void main(){
 }`,
     sporeVS: `precision highp float; precision highp sampler2D;
 attribute vec2 a;
-uniform sampler2D uS, uC, uW, uX;
+uniform sampler2D uS, uC, uW, uX, uM;
+vec2 G(vec2 uv){ return (uv - 0.5) / ${GUARD_S} + 0.5; }
 uniform float uH, uAsp, uAmt, uTimeS;
 varying vec4 vA; varying vec3 vC; varying vec2 vD;
 float d2(vec2 c){ return c.x + c.y / 255.0; }
@@ -323,17 +385,19 @@ void main(){
   vec2 q = vec2(d2(s.rg), d2(s.ba));
   float h1 = hash(a * 71.0 + 1.3), h2 = hash(a * 53.0 + 7.7), h3 = hash(a * 29.0 + 3.1), L = 3.5 + 6.0 * h1;
   float age = fract((uTimeS + h2 * 50.0) / L);
-  float z = 0.55 + 1.6 * h3 * h3;                          // Tiefe: wenige nah und gross, viele fern und klein
+  float z = 0.5 + 1.7 * h3 * h3 * h3;                          // Tiefe: wenige nah und gross, viele fern und klein
   float fade = smoothstep(0.0, 0.12, age) * smoothstep(1.0, 0.6, age);
   float on = step(0.004, q.x + q.y) * step(hash(a * 17.0 + 0.7), uAmt);
-  vec2 v = texture2D(uW, q).xy;
+  vec2 v = texture2D(uW, G(q)).xy;
   float sp = min(1.0, length(v) * 2.2);
   float blur = smoothstep(1.25, 2.1, z);                   // nahe Sporen unscharf
   float size = uH * 0.0085 * z * (0.6 + 0.8 * h1) * (1.0 + 1.4 * blur) * (0.4 + 0.6 * smoothstep(0.0, 0.3, age));
   vec3 c = texture2D(uC, q).rgb;
-  float heat = texture2D(uX, q).z;
-  vC = c / max(max(c.r, max(c.g, c.b)), 0.08);
-  vA = vec4(fade * on * (0.35 + 0.65 * z / 2.0) * (1.0 - 0.75 * blur), blur, min(heat, 1.0), sp);
+  float heat = texture2D(uX, G(q)).z, thick = texture2D(uM, G(q)).y;
+  float mc = max(c.r, max(c.g, c.b));
+  vC = c / max(mc, 0.08) * (0.25 + 0.75 * mc);             // so hell wie der Stoff, aus dem sie stammen
+  float hid = 1.0 - smoothstep(0.35, 0.75, thick) * smoothstep(1.1, 0.7, z);   // ferne verschwinden hinter dem dicken Koerper
+  vA = vec4(fade * on * hid * (0.3 + 0.7 * z / 2.0) * (1.0 - 0.75 * blur), blur, min(heat, 1.0), sp);
   vD = v / max(length(v), 1e-4);
   gl_PointSize = on * fade > 0.001 ? max(2.0, size * (1.0 + 1.6 * sp)) : 0.0;
   gl_Position = on > 0.5 ? vec4((q - 0.5) * (1.0 + (z - 1.0) * 0.06) * 2.0, 0.0, 1.0) : vec4(3.0, 3.0, 0.0, 1.0);
@@ -361,7 +425,8 @@ uniform vec2 uMPx, uLPx;
 uniform vec3 uC0, uC1, uC2, uLight;
 uniform vec4 uSh;      // Lebewesen-Relief, Schillern, Klarheit (3D-Gattungen), Hoehen
 uniform vec4 uNerv;    // Nervenimpuls: Weg seit dem Beat, Staerke, Herz x, y
-vec4 M(vec2 uv){ return texture2D(uM, uv); }
+uniform sampler2D uStat;   // 1 x 1: mittlere Helligkeit des Pigments, Anteil des Koerpers am Bild
+vec4 M(vec2 uv){ return texture2D(uM, G(uv)); }
 float LF(vec2 uv){ vec3 l = texture2D(uLife, uv).rgb; return smoothstep(0.08, 0.75, max(l.r, l.g)); }
 float lum(vec3 c){ return dot(c, vec3(0.3, 0.55, 0.15)); }
 vec3 env(vec3 r){                                        // weiche Lichtkammer in den Farben der Stimmung
@@ -373,9 +438,11 @@ vec3 env(vec3 r){                                        // weiche Lichtkammer i
 }
 void main(){
   vec2 uv = gl_FragCoord.xy * uPx, p = toP(uv);
-  vec4 mm = M(uv), x = texture2D(uX, uv);
+  vec4 mm = M(uv), x = texture2D(uX, G(uv));
+  float gain = clamp(0.36 / (texture2D(uStat, vec2(0.5)).x + 0.05), 0.5, 2.2);     // Belichtung: jede Gattung aehnlich hell
   float m = mm.x, h = mm.y;
   float inside = smoothstep(0.42, 0.58, m);
+  if (uSh.z > 0.01) { vec3 rc = texture2D(uC, uv).rgb; inside = mix(inside, smoothstep(0.02, 0.10, max(rc.r, max(rc.g, rc.b))), uSh.z); }
   // Oberflaeche: Kuppel + Lebewesen als Beulen + feine Struktur aus dem Bild selbst
   vec2 gh = vec2(M(uv + vec2(uMPx.x, 0.0) * 1.5).y - M(uv - vec2(uMPx.x, 0.0) * 1.5).y, M(uv + vec2(0.0, uMPx.y) * 1.5).y - M(uv - vec2(0.0, uMPx.y) * 1.5).y);
   float lf = LF(uv);
@@ -383,28 +450,36 @@ void main(){
   vec2 e = uPx * 1.6;
   vec2 gc = vec2(lum(texture2D(uC, uv + vec2(e.x, 0.0)).rgb) - lum(texture2D(uC, uv - vec2(e.x, 0.0)).rgb), lum(texture2D(uC, uv + vec2(0.0, e.y)).rgb) - lum(texture2D(uC, uv - vec2(0.0, e.y)).rgb));
   float soft = 1.0 - uSh.z;
-  vec2 g = gh * 8.5 + gl * 0.16 * uSh.x * soft + clamp(gc * 0.45, -0.2, 0.2) * soft;
+  gc *= gain;
+  vec2 g = gh * 11.0 + gl * 0.05 * uSh.x * soft + clamp(gc * 0.3, -0.12, 0.12) * soft;
   vec3 N = normalize(vec3(-g, 1.0));
   // Bild der Gattung durch die Kuppel gebrochen
   vec2 ruv = uv - N.xy * (0.02 + 0.035 * h) * soft / vec2(uAsp, 1.0);
   vec3 pig = texture2D(uC, ruv).rgb;
-  pig *= mix(0.3 + 1.25 * smoothstep(0.04, 0.65, max(pig.r, max(pig.g, pig.b))), 1.0, uSh.z);   // Linien und Kerne treten hervor, Schleier zurueck
+  pig *= gain * mix(0.12 + 1.5 * smoothstep(0.05, 0.75, max(pig.r, max(pig.g, pig.b)) * gain), 1.0, uSh.z);   // Linien und Kerne treten hervor, Schleier zurueck
   float big = fbm2((p + x.xy) * 1.3 + 4.0);
+  float pl = lum(pig), ps = 1.0 - min(pig.r, min(pig.g, pig.b)) / max(max(pig.r, max(pig.g, pig.b)), 1e-3);
+  pig = mix(pig, pl * mix(uC1, uC2, big) / max(0.25, lum(mix(uC1, uC2, big))), 0.65 * (1.0 - smoothstep(0.25, 0.75, ps)) * soft);   // blasse Gattungen nehmen die Farbe der Stimmung an
+  // Farbe laeuft vom Kern zu den Spitzen: ein Wesen, zwei Toene
+  float tip = smoothstep(0.08, 0.62, length(p - uNerv.zw) + (big - 0.5) * 0.3);
+  vec3 two = mix(uC1, uC2, tip);
+  pig = mix(pig, lum(pig) * two / max(0.22, lum(two)), 0.5 * soft);
   vec3 tissue = mix(uC1, uC2, smoothstep(0.35, 0.7, big)) * (0.035 + 0.10 * h) + uC0 * 0.08;
-  vec3 alb = tissue * soft + pig * (0.9 + 0.9 * lf * uSh.x * soft);
+  pig += two * (0.10 + 0.22 * h * (0.4 + 0.9 * big)) * (1.0 - smoothstep(0.02, 0.35, lum(pig))) * soft;     // dunkle Stellen der Gattung: der Koerper glimmt selbst, nie ein schwarzes Loch
+  vec3 alb = tissue * soft + pig * (0.55 + 0.9 * lf * uSh.x * soft);
   alb *= 1.0 - 0.25 * uSh.x * soft * (1.0 - lf) * smoothstep(0.02, 0.25, length(gl));    // Schatten in den Furchen
   alb = mix(alb, alb * (0.55 + 1.5 * mix(uC2, uC1, big)), 0.5 * lf * uSh.x * soft);         // eigene Toenung, gleicher Stoff
-  float dif = 0.18 + 1.05 * max(0.0, dot(N, uLight));
+  float dif = 0.22 + 0.95 * max(0.0, dot(N, uLight));
   vec3 V = vec3(0.0, 0.0, 1.0), R = reflect(-V, N);
   float fres = pow(1.0 - max(0.0, N.z), 2.0);
   vec3 body = alb * mix(dif, 1.0, uSh.z);
-  body += pig * (0.55 + 0.5 * h) * soft;                  // das Bild leuchtet aus der Tiefe, wie in dunklem Glas
-  body += env(R) * (0.012 + 0.42 * fres) * mix(1.0, 0.35, uSh.z);
-  float sp = pow(max(0.0, dot(N, normalize(uLight + V))), 70.0);
-  body += sp * (0.5 + 0.8 * uSh.w) * soft * vec3(1.0, 0.97, 0.92);
+  body += pig * (0.45 + 0.25 * h) * soft;             // das Bild leuchtet aus der Tiefe, wie in dunklem Glas
+  body += env(R) * (0.05 + 0.75 * fres) * mix(1.0, 0.35, uSh.z);
+  float sp = pow(max(0.0, dot(N, normalize(uLight + V))), 110.0) + 0.25 * pow(max(0.0, dot(N, normalize(vec3(-uLight.x, 0.5, 0.6) + V))), 40.0);
+  body += sp * (0.7 + 0.8 * uSh.w) * soft * vec3(1.0, 0.97, 0.92);
   // duenner Rand laesst Licht durch
-  float rim = smoothstep(0.55, 0.05, h) * inside;
-  body += (mix(uC2, uC1, big) * 0.34 + pig * 0.8) * rim * (0.35 + 0.65 * dif);
+  float rim = smoothstep(0.6, 0.1, h) * inside;
+  body += (two * 0.6 + pig * 0.8) * rim * (0.35 + 0.65 * dif);
   // Schillern wie Seifenhaut, folgt der Dicke
   if (uSh.y > 0.01) {
     vec3 film = 0.5 + 0.5 * cos(6.2832 * (h * 2.6 + N.x * 0.7 + lf * 0.4 + uTime * 0.03 + vec3(0.0, 0.33, 0.67)));
@@ -419,7 +494,10 @@ void main(){
   vec3 glow = texture2D(uG, uv).rgb;
   float sh = M(uv + uLight.xy * 0.035 / vec2(uAsp, 1.0)).y;
   float dust = fbm2(p * 2.2 + x.xy * 1.5 + 8.0);
-  vec3 water = uC0 * (0.10 + 0.4 * dust * dust) + mix(uC1, uC2, dust) * 0.10 * dust * dust + glow * (0.2 + 0.9 * dust * dust) + texture2D(uC, uv).rgb * 1.3;
+  // Wasser: ruhiges Lichtnetz, das um den Koerper heller wird
+  vec2 cp = p * 3.2 + x.xy * 2.0 + vec2(fbm2(p * 2.0 + uTime * 0.12), fbm2(p * 2.0 - uTime * 0.1 + 5.0)) * 2.2;
+  float net = pow(1.0 - abs(2.0 * vnoise(cp + uTime * 0.05) - 1.0), 6.0) + 0.6 * pow(1.0 - abs(2.0 * vnoise(cp * 1.9 - uTime * 0.07 + 3.0) - 1.0), 6.0);
+  vec3 water = net * (mix(uC1, uC2, dust) * 0.10 + glow * 0.6) + uC0 * (0.28 + 0.6 * dust) + mix(uC1, uC2, dust) * (0.02 + 0.13 * dust * dust) + glow * (0.2 + 0.9 * dust * dust) + texture2D(uC, uv).rgb * gain * 1.2;
   water *= 1.0 - 0.5 * smoothstep(0.05, 0.5, sh);
   vec3 col = mix(water, body, inside);
   // Glut: Teil des Stoffs, wandert und kuehlt mit ihm ab
@@ -434,6 +512,21 @@ void main(){
   col = max(vec3(0.0), gr + (col - gr) * 1.25);
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0, clamp(inside + ht, 0.0, 1.0));   // Alpha = Koerper: nur er leuchtet ins Wasser, sonst schaukelt sich der Schein auf
 }`,
+    // Messung fuer die Belichtung: Stichproben ueber das Bild, traege nachgefuehrt
+    stat: LIB + `
+uniform sampler2D uC, uM, uOld;
+uniform float uK;
+void main(){
+  float s = 0.0, w = 0.0;
+  for (int j = 0; j < 8; j++) for (int i = 0; i < 14; i++) {
+    vec2 q = (vec2(float(i), float(j)) + 0.5) / vec2(14.0, 8.0);
+    float m = smoothstep(0.4, 0.6, texture2D(uM, G(q)).x); vec3 c = texture2D(uC, q).rgb;
+    s += dot(c, vec3(0.3, 0.55, 0.15)) * m; w += m;
+  }
+  vec2 n = vec2(s / max(w, 1.0), w / 112.0);
+  gl_FragColor = vec4(mix(texture2D(uOld, vec2(0.5)).xy, n, w < 1.0 ? 0.0 : uK), 0.0, 1.0);
+}`,
+    guard: GUARD,
     blur: LIB + `
 uniform sampler2D uC;
 uniform vec2 uDir;
