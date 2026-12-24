@@ -8,7 +8,7 @@ const base = process.argv[2] || 'http://localhost:8000';
 const W = 192, H = 108, STEPS = 90, PAGES = 3;
 // Palette je Modus: hilft beim Wiedererkennen, im Betrieb kommt die Farbe aus der Musik
 const PAL = { river: 'Ozean', nebula: 'Drift', cells: 'Neon', fibers: 'Abendrot', prism: 'Eis', rays: 'Glut', aurora: 'Wald', fog: 'Abendrot', oil: 'Neon',
-  ink: 'Drift', lava: 'Glut', metamorph: 'Neon', space: 'Nacht', hyper: 'Neon', galaxy: 'Drift', reef: 'Abendrot', veil: 'Nacht', threads: 'Eis', glyphs: 'Ozean', dusk: 'Drift', biocyber: 'Wald', waves: 'Ozean',
+  ink: 'Drift', lava: 'Glut', metamorph: 'Neon', space: 'Nacht', hyper: 'Neon', galaxy: 'Drift', reef: 'Abendrot', projector: 'Nacht', threads: 'Eis', glyphs: 'Ozean', dusk: 'Drift', biocyber: 'Wald', waves: 'Ozean',
   fields: 'Abendrot', foil: 'Drift', hopper: 'Nacht', pulse: 'Neon', shapes: 'Nacht', beams: 'Neon' };
 
 (async () => {
