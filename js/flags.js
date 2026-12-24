@@ -5,7 +5,7 @@ window.SV = window.SV || {};
 SV.flags = {
   // Welche Modi es gibt. false = Modus verschwindet aus Dashboard und Autopilot.
   modes: { fog: true, oil: true, ink: true, lava: true, metamorph: true, space: true, biocyber: true, river: true, nebula: true, rays: true, aurora: true, waves: true, fields: true, foil: true, pulse: true, shapes: true, beams: true,
-           cells: true, fibers: true, hyper: true, galaxy: true, reef: true, prism: true, hopper: true, cliprays: true, clipmap: true, clipedge: true, clipmelt: true },
+           cells: true, fibers: true, hyper: true, galaxy: true, reef: true, veil: true, threads: true, glyphs: true, dusk: true, prism: true, hopper: true, cliprays: true, clipmap: true, clipedge: true, clipmelt: true },
   clips: true,
   rainLayer: true,          // Ebene Regenscheibe (Regler im Steuerpult)
   particleLayer: true,      // Ebene Partikel (Regler im Steuerpult)              // Eigene Videoclips laden (Karte "Clips" und Clip-Modi)
@@ -15,6 +15,7 @@ SV.flags = {
   bursts: false,            // Zufaellige Explosionsringe auf harten Bass (Tim: aus, 2026-12-18)
   smoothEdges: true,        // Kantenglaettung bei 3D-Modi (Riff)
   oneBody: true,            // Organismus als ein Koerper (body.js). false = bisheriger Weg mit einzelnen Ebenen
+  heartLight: true,         // Organismus: der Kern strahlt sein Bild wie ein Projektor ins Wasser (Regler Herzlicht)
   growth: true,             // Organismus-Fortschritt: Kapitel wachsen vom Keim aus und verzweigen sich
   evolution: true,          // Wandel: Formen, Groesse, Pulsieren, Tempo aendern sich phrasenweise (Regler im Steuerpult)
   feedback: true,          // Nachleuchten/Spuren-Ebene (kostet etwas GPU)

@@ -3,6 +3,7 @@ window.SV = window.SV || {};
 
 SV.MODES = [
   // solid: echtes 3D-Bild, die 2D-Verzerrungen (Wandel-Formen, Wiegen, Spiegelachsen) bleiben aus
+  // rigid: Bild mit Horizont, Schrift oder Schwerkraft. Verzerrungen, Wiegen und Spiegelachsen bleiben aus, sonst ein normaler Modus
   // kind: 'org' = organisch, 'geo' = geometrisch (Schalter "Charakter" im Steuerpult)
   { id: 'river',  name: 'Fluss',         key: '1', kind: 'org', energetic: false, hint: 'Fließende Lichtströme' },
   { id: 'nebula', name: 'Kosmos',        key: '2', kind: 'org', energetic: false, hint: 'Nebel, Sterne, Bass-Kern' },
@@ -20,6 +21,10 @@ SV.MODES = [
   { id: 'hyper',  name: 'Hyperraum',     key: 'y', kind: 'org', energetic: true,  hint: 'Endless Runner: Lichtbahn und Gitter rasen vorbei, Sterne ziehen zu Streifen' },
   { id: 'galaxy', name: 'Galaxienflug',  key: 'ö', kind: 'org', energetic: false, hint: 'Galaxien kommen auf einen zu, man fliegt durch sie hindurch' },
   { id: 'reef',   name: 'Riff',          key: 'ä', kind: 'org', energetic: false, solid: true, hint: 'Glänzende 3D-Gebilde wachsen aus einem Kern, das Licht spielt im Takt' },
+  { id: 'veil',    name: 'Tüll',         key: 'ü', kind: 'org', energetic: false, rigid: true, hint: 'Projektor leuchtet durch hängende Stoffbahnen, das Bild wandert von Bahn zu Bahn' },
+  { id: 'threads', name: 'Lichtfäden',   key: '-', kind: 'org', energetic: true,  rigid: true, hint: 'Gleißender Kern hinter Gewebe, Fäden schwingen wie Saiten' },
+  { id: 'glyphs',  name: 'Zeichenraum',  key: 'ß', kind: 'org', energetic: true,  rigid: true, hint: 'Vorhänge aus leuchtenden Zeichen, dahinter ein Strahlenkranz' },
+  { id: 'dusk',    name: 'Dämmerung',    key: ',', kind: 'org', energetic: false, rigid: true, hint: 'Glutwolken, Bäume und Wasser, am Rand zerfällt die Landschaft in Splitter' },
   { id: 'biocyber', name: 'Bio-Cyber',   key: 'e', kind: 'org', energetic: true,  hint: 'Adern werden Leiterbahnen' },
   { id: 'waves',  name: 'Wasser',        key: '5', kind: 'org', energetic: false, hint: 'Kaustik wie Licht im Wasser' },
   { id: 'fields', name: 'Farbflächen',   key: '6', kind: 'org', energetic: false, hint: 'Weiche, fließende Farbfelder' },
@@ -849,6 +854,248 @@ vec3 scene(vec2 uv, vec2 p){
   col += mix(uC1, uC2, pow(rg, 3.0)) * lines * reach * (0.8 + 0.7 * uMid);
   col += mix(uC2, vec3(1.0), 0.3) * veins * reach * (0.5 + 0.8 * uHigh);
   col += mix(uC2, vec3(1.0), 0.5) * core;
+  return col;
+}`,
+
+  // Tuell: ein Projektor leuchtet durch hintereinander haengende Stoffbahnen. Auf jeder Bahn steht dasselbe Bild, je nach
+  // Abstand groesser und spaeter, dazwischen haengt der Lichtkegel im Dunst.
+  veil: `
+float fig(vec2 q, float t){                                   // projiziertes Bild: harte, fliessende Flecken und feine Linien
+  vec2 w = vec2(vnoise(q * 1.6 + t * 0.35), vnoise(q * 1.6 - t * 0.3 + 5.0)) - 0.5;
+  // gedrehte Oktaven, damit das Rauschraster keine rechteckigen Flecken zeichnet
+  vec2 a = mat2(0.80, 0.60, -0.60, 0.80) * q, b = mat2(0.28, 0.96, -0.96, 0.28) * q;
+  vec2 k = vec2(vnoise(b * 6.0 + 2.0), vnoise(a * 6.0 + 7.0)) - 0.5;
+  float big = vnoise(a * 2.6 + w * 2.8 + k * 0.8 + vec2(t * 0.25, 0.0)), mid = vnoise(b * 7.0 + w * 5.0 + k * 1.6 + 3.0), fine = vnoise(a * 19.0 + k * 5.0);
+  float n = 0.50 * big + 0.30 * mid + 0.20 * fine;
+  float l = 1.0 - abs(2.0 * vnoise(b * vec2(4.6, 1.5) + w * 3.0 + k * 0.6 + 9.0) - 1.0);
+  return smoothstep(0.49, 0.57, n) * (0.55 + 0.6 * fine) + 0.8 * smoothstep(0.92, 1.0, l);
+}
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.3, asp = uRes.x / uRes.y;
+  vec2 s = vec2(0.40 * asp * sin(t * 0.21 + 1.2), 0.10 * sin(t * 0.17));       // Projektor wandert langsam hinter dem Stoff
+  vec2 d = p - s;
+  float r = length(d), a = atan(d.y, d.x);
+  vec2 ca = d / (r + 1e-3);
+  vec3 col = uC0 * 0.05;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i), h = hash(vec2(fi, 3.7)), h2 = hash(vec2(fi, 8.1));
+    float z = 0.45 + fi * 0.33;                                // Abstand zum Projektor: vorne steht die fernste, groesste Projektion
+    float sway = 0.05 * sin(t * (0.5 + 0.3 * h) + fi * 2.0) * (0.5 + 0.5 * uv.y);
+    float cx = (fract(h * 3.0 + fi * 0.382 + t * 0.012 * (h2 - 0.5)) - 0.5) * asp * 1.15, hw = 0.20 + 0.24 * h2;
+    float x = p.x + sway - cx + 0.045 * (vnoise(vec2(p.y * 2.0, fi + t * 0.3)) - 0.5);
+    float cloth = smoothstep(hw, hw - 0.006, abs(x));
+    float hem = exp(-sq((abs(x) - hw + 0.004) * 260.0));
+    // Falten: senkrecht, unten weiter, wehen leicht
+    float fx = x * (24.0 + 20.0 * h) * (1.0 + 0.25 * p.y) + 4.5 * vnoise(vec2(x * 6.0, p.y * 1.3 - t * 0.5 + fi * 7.0));
+    float fold = 0.5 + 0.5 * sin(fx), crease = pow(fold, 5.0) * (0.35 + 0.9 * vnoise(vec2(fx * 0.16, fi * 3.0)));
+    vec2 q = d / z + vec2(0.05 * (fold - 0.5), 0.0);           // Falten verziehen das Bild
+    float lit = fig(q * 1.5, t - fi * 0.35) ;
+    float cone = smoothstep(1.25 + 0.3 * uLevel, 0.15, length(q * vec2(0.8, 1.15)));
+    float weave = 0.86 + 0.14 * sin(p.x * uRes.y * 0.9) * sin(p.y * uRes.y * 0.9);
+    vec3 tone = mix(uC1, uC2, clamp(0.15 + fi * 0.13 + 0.35 * lit, 0.0, 1.0));
+    vec3 c = tone * lit * cone * (0.34 + 0.34 * fold + 0.55 * crease) * weave * (0.55 + 0.5 * uLevel + 0.35 * uBass);
+    c += tone * (0.05 + 0.10 * crease) * cone + tone * hem * cone * 0.55;
+    c += vec3(1.0) * lit * crease * cone * 0.22;
+    col = col * (1.0 - 0.38 * cloth) + c * cloth * 0.85;
+  }
+  // Lichtkegel im Dunst: Strahlen tragen das Bild vom Projektor in den Raum
+  float beam = fig(ca * 0.85 + vec2(0.0, t * 0.12), t) * 0.6 + pow(vnoise(ca * 9.0 + t * 0.2), 3.0) * 1.1;
+  float dust = 0.55 + 0.75 * vnoise(p * 3.0 + vec2(t * 0.4, -t * 0.25));
+  col += mix(uC1, uC2, 0.35) * beam * dust * exp(-r * 2.1) * (0.45 + 0.5 * uLevel + 0.25 * uPulse);
+  col += mix(uC2, vec3(1.0), 0.6) * (exp(-r * 26.0) * 1.3 + exp(-r * 8.0) * 0.30) * (0.8 + 0.35 * uBass);
+  return col;
+}`,
+
+  // Zeichenraum: Vorhaenge aus leuchtenden Zeichen schweben auf einen zu, dahinter ein Licht, das zwischen ihnen hindurchstrahlt
+  glyphs: `
+float bits(float id){                                         // 3 x 5 Punkte je Zeichen, als Zahl gepackt
+  if (id < 4.0) return id < 1.0 ? 31599.0 : id < 2.0 ? 11415.0 : id < 3.0 ? 29671.0 : 31183.0;   // 0 1 2 3
+  if (id < 8.0) return id < 5.0 ? 23497.0 : id < 6.0 ? 31183.0 : id < 7.0 ? 31727.0 : 29257.0;
+  if (id < 12.0) return id < 9.0 ? 11245.0 : id < 10.0 ? 23213.0 : id < 11.0 ? 23421.0 : 5268.0; // A X H /
+  if (id < 16.0) return id < 13.0 ? 29847.0 : id < 14.0 ? 24429.0 : id < 15.0 ? 29842.0 : 1488.0;
+  return id < 17.0 ? 31207.0 : id < 18.0 ? 448.0 : id < 19.0 ? 1040.0 : 27556.0;
+}
+float glyph(vec2 f, float id, float soft){
+  vec2 g = (f - vec2(0.18, 0.12)) / vec2(0.64, 0.76) * vec2(3.0, 5.0);
+  if (g.x < 0.0 || g.y < 0.0 || g.x >= 3.0 || g.y >= 5.0) return 0.0;
+  vec2 c = floor(g), k = abs(fract(g) - 0.5);
+  float b = mod(floor(bits(id) / exp2(c.y * 3.0 + 2.0 - c.x) + 0.001), 2.0);
+  return b * smoothstep(0.5 + soft, 0.40 - soft, max(k.x, k.y));
+}
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.16;
+  vec2 s = vec2(0.22 * sin(t * 0.5), 0.09 * sin(t * 0.37 + 1.0));
+  vec2 d = p - s;
+  float r = length(d);
+  vec2 ca = d / (r + 1e-3);
+  vec3 col = uC0 * 0.10 * exp(-r * 1.5);
+  // Strahlen: feine und breite, atmen mit der Musik
+  float ray = pow(vnoise(ca * 13.0 + t * 1.3), 4.0) * 2.0 + pow(vnoise(ca * 34.0 - t * 1.1), 5.0) * 1.8 + 0.35 * vnoise(ca * 4.0 + t);
+  float haze = 0.6 + 0.6 * vnoise(p * 2.6 + t);
+  col += mix(uC2, vec3(1.0), 0.35) * ray * exp(-r * (3.4 - 1.2 * uLevel)) * haze * (0.55 + 0.5 * uLevel + 0.25 * uPulse);
+  col += vec3(1.0) * exp(-r * 30.0) * 1.2 + mix(uC2, vec3(1.0), 0.5) * exp(-r * 9.0) * (0.4 + 0.4 * uBass);
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float k = fract(fi / 6.0 + t * 0.32), id0 = floor(fi / 6.0 + t * 0.32) + fi * 17.0;
+    float z = mix(3.6, 0.32, k * k * 0.45 + k * 0.55);          // kommt langsam und wird schneller
+    vec2 q = d * z + s * 0.6;
+    float bend = 0.10 * sin(q.x * 2.0 + t * 2.0 + fi);          // der Vorhang haengt nicht ganz glatt
+    vec2 g = (q + vec2(hash(vec2(id0, 1.0)), bend)) * vec2(15.0, 10.0);
+    vec2 c = floor(g), f = fract(g);
+    float px = uRes.y / (10.0 * z);                              // Hoehe eines Zeichens in Bildpunkten
+    float colh = hash(vec2(c.x, id0));
+    float fall = fract(c.y * 0.045 + uTime * (0.05 + 0.12 * colh) + colh * 7.0);     // Spalten laufen verschieden schnell
+    float on = smoothstep(0.15, 1.0, fall) * step(0.36, colh) * step(0.18, hash(c + id0));
+    float ch = floor(hash(c * 1.7 + id0 + floor(uTime * (0.25 + 1.2 * hash(c.yx + id0)))) * 19.99);
+    float gl = glyph(f, ch, clamp(1.6 / px, 0.02, 0.3));
+    float back = exp(-length(d) * (1.9 - 0.6 * uLevel));         // von hinten beleuchtet: nahe am Licht am hellsten
+    float fade = smoothstep(0.0, 0.25, k) * smoothstep(1.0, 0.78, k) * smoothstep(5.0, 10.0, px);
+    vec3 tone = mix(mix(uC1, uC2, colh), vec3(1.0), 0.75 * back + 0.25 * step(0.96, fall));
+    col += tone * gl * on * fade * (0.22 + 1.5 * back) * (0.75 + 0.5 * uMid + 0.5 * uHigh * step(0.8, colh));
+  }
+  return col;
+}`,
+
+  // Daemmerung: Licht am Horizont, Glutwolken, Baeume, Spiegelung. Zum Rand hin loest sich die Landschaft in schwebende Splitter
+  dusk: `
+float tree(vec2 q, float sd, float wind){                     // Baum aus gespiegelten, immer kuerzeren Aesten
+  float l = 0.30, d = 9.0, w = 0.014;
+  q += 0.030 * (vec2(vnoise(q * 9.0 + sd), vnoise(q * 9.0 - sd + 4.0)) - 0.5) * smoothstep(0.02, 0.2, q.y) * 2.0;   // knorrig statt gerade
+  q.x += wind * q.y * q.y;
+  for (int i = 0; i < 7; i++) {
+    float y = clamp(q.y, 0.0, l);
+    d = min(d, length(q - vec2(0.0, y)) - w * (1.0 - 0.35 * y / l));
+    q.y -= l * (0.80 + 0.12 * sin(sd + float(i) * 1.7));
+    float an = 0.46 + 0.17 * sin(sd * 2.0 + float(i) * 2.3) + wind * 0.4;
+    if (q.x < 0.0) an *= 1.22;                                  // nicht ganz symmetrisch
+    q.x = abs(q.x);
+    q = rot(-an) * q;
+    l *= 0.74; w *= 0.66;
+  }
+  return d;
+}
+vec3 sky(vec2 p, vec2 sun, float t){
+  float h = max(p.y, 0.0);
+  vec2 d = (p - sun) * vec2(0.62, 1.0);
+  float r = length(d);
+  vec3 c = mix(uC1 * 0.55, uC0 * 0.35, smoothstep(0.0, 0.55, h));
+  c += mix(uC2, vec3(1.0), 0.45) * exp(-r * (5.5 - 1.6 * uLevel)) * (0.95 + 0.45 * uBass);
+  // Wolken ziehen ueber den Horizont, perspektivisch gestaucht, von unten angeleuchtet
+  vec2 q = vec2(p.x * 1.5 / (0.50 + h), p.y * 1.3 / (0.20 + h));
+  q.x += t * 0.35;
+  float w = fbm(q * 1.1 + t * 0.1);
+  float n = fbm(q * vec2(1.6, 2.6) + w * 1.6), n2 = fbm(q * vec2(1.6, 2.6) + w * 1.6 + vec2(0.0, 0.22));
+  float m = smoothstep(0.38, 0.56, n) * smoothstep(0.0, 0.10, h) * smoothstep(0.70, 0.30, h);
+  float under = clamp((n - n2) * 4.5 + 0.25, 0.0, 1.0);
+  vec3 cl = mix(uC0 * 0.5 + uC1 * 0.35, uC1 * 1.1 + uC2 * 0.35, under);
+  cl += (uC2 * 0.8 + vec3(0.5, 0.18, 0.02)) * pow(under, 3.0) * exp(-r * 1.6) * (0.8 + 0.7 * uMid);
+  c = mix(c, cl, m * 0.92);
+  return c;
+}
+vec3 land(vec2 p, float t){
+  float hz = -0.09;
+  vec2 q = p - vec2(0.0, hz);
+  vec2 sun = vec2(0.24 * sin(t * 0.13 - 0.6), 0.035);
+  float up = step(0.0, q.y);
+  // Wasser spiegelt den Himmel in zitternden Streifen
+  float dep = 0.04 / (abs(q.y) + 0.02);
+  float rip = vnoise(vec2(q.x * 5.0 * dep + t, q.y * 90.0 + t * 3.0)) - 0.5;
+  vec2 m = vec2(q.x + (1.0 - up) * rip * (0.02 + 0.16 * abs(q.y)), abs(q.y) * (1.0 + (1.0 - up) * (0.5 + rip * 0.7)));
+  vec3 c = sky(m, sun, t);
+  float glint = smoothstep(0.22, 0.42, vnoise(vec2(q.x * 7.0 * dep + 3.0 * rip, q.y * 60.0 - t * 1.5)) - 0.35 * abs(q.x - sun.x));
+  c = mix(c * 0.62 + mix(uC1, vec3(1.0), 0.45) * glint * exp(-abs(q.x - sun.x) * 2.2) * 0.75, c, up);
+  // Baeume am Ufer, ihr Spiegelbild im Wasser
+  float wind = 0.10 * sin(t * 1.1) + 0.05 * sin(t * 2.7), px = 1.4 / uRes.y, tr = 9.0;
+  tr = min(tr, tree(m - vec2(0.50, 0.0), 1.0, wind));
+  tr = min(tr, tree((m - vec2(-0.62, 0.0)) * 1.35, 4.2, wind * 0.8) / 1.35);
+  tr = min(tr, tree((m - vec2(0.77, 0.0)) * 1.75, 2.6, wind * 1.1) / 1.75);
+  float shore = m.y - 0.022 * vnoise(vec2(q.x * 9.0, 2.0)) - 0.016 * vnoise(vec2(q.x * 34.0, 5.0)) * smoothstep(0.1, 0.5, abs(q.x));
+  tr = min(tr, shore);
+  float dark = smoothstep(px, -px, tr) * mix(0.55, 0.96, up);
+  c = mix(c, uC0 * 0.05 + uC1 * 0.02, dark);
+  c += mix(uC2, vec3(1.0), 0.4) * exp(-max(tr, 0.0) * 160.0) * (1.0 - dark) * exp(-length((m - sun) * vec2(0.8, 1.0)) * 4.0) * 0.45;    // Gegenlicht um die Aeste
+  return c;
+}
+vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.35;
+  // Splitter: jede Scherbe traegt ihr Stueck der Landschaft und treibt nach aussen
+  vec2 g = p * 15.0, n = floor(g), f = fract(g), id = vec2(0.0);
+  float d1 = 8.0, d2 = 8.0;
+  vec2 cen = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)), h = h22(n + o);
+    float d = length(o + h - f);
+    if (d < d1) { d2 = d1; d1 = d; id = n + o; cen = (n + o + h) / 15.0; } else if (d < d2) d2 = d;
+  }
+  float hi = hash(id + 0.5);
+  // die Bruchkante wandert als Rauschfeld: mal broeckelt es rechts, mal oben, die Mitte bleibt heil
+  float edge = length(cen * vec2(0.55, 0.85)) + 0.62 * (0.65 * vnoise(cen * 2.1 + vec2(t * 0.10, 4.0)) + 0.35 * vnoise(cen * 6.0 - t * 0.08) - 0.5);
+  float br = smoothstep(0.38, 0.86, edge + 0.10 * uLevel + 0.05 * uBass);      // Bruch: innen heil, aussen lose
+  vec2 out1 = cen / (length(cen) + 1e-3);
+  float an = br * (hi - 0.5) * 1.5 * sin(t * 0.5 + hi * 6.0);
+  vec2 q = cen + rot(an) * (p - cen) * (1.0 + 0.6 * br) - out1 * br * (0.03 + 0.16 * hi);
+  vec3 c = land(q, t);
+  float gap = (d2 - d1) - br * (0.95 * hi * br + 0.25 * br);
+  float keep = mix(1.0, smoothstep(0.0, 0.035, gap), smoothstep(0.10, 0.45, br));
+  float rim = exp(-sq((gap - 0.03) * 30.0)) * smoothstep(0.25, 0.6, br);
+  vec3 deep = uC0 * 0.22 + uC1 * 0.05 * vnoise(p * 3.0 + t * 0.2);              // hinter den Splittern: Nacht, kein schwarzes Loch
+  c = mix(deep, c * (1.0 + 0.25 * br * (hi - 0.3)), keep) + mix(uC1, uC2, hi) * rim * 0.16 * (0.5 + 0.7 * uHigh);
+  return c + uC0 * 0.05;
+}`,
+
+  // Lichtfaeden: gleissender Kern hinter Gewebe. Waagerechte Faeden laufen ueber mehrere Bahnen und springen an jeder Kante,
+  // jeder Faden schwingt mit einem Frequenzband wie eine Saite
+  threads: `
+vec3 scene(vec2 uv, vec2 p){
+  float t = uTime * 0.3, px = 1.0 / uRes.y;
+  vec2 s = vec2(0.30 * sin(t * 0.19 + 0.5), 0.06 * sin(t * 0.27));
+  vec2 d = p - s;
+  float r = length(d);
+  vec2 ca = d / (r + 1e-3);
+  // Bahnen: senkrechte Streifen, jede verschiebt und streckt, was hinter ihr liegt
+  float bx = p.x * 1.7 + 0.25 * sin(t * 0.13) + 0.03 * sin(p.y * 3.0 + t * 0.6);
+  float bi = floor(bx), bf = fract(bx) - (0.15 + 0.3 * hash(vec2(bi, 2.0)));
+  bi += step(0.0, bf) * 0.5;
+  float bh = hash(vec2(bi, 5.0)), be = exp(-abs(bf) * 90.0);
+  float shade = 0.5 + 0.5 * vnoise(vec2(bi * 3.0, t * 0.25));
+  vec3 col = uC0 * 0.10 + mix(uC0, uC1, 0.5) * 0.55 * shade * shade * exp(-r * 1.3);
+  col += mix(uC1, vec3(1.0), 0.3) * be * 0.10 * exp(-r * 1.4);
+  float near = exp(-r * (2.1 - 0.7 * uLevel));                // wie viel Licht vom Kern hier ankommt
+  float yy = p.y - s.y;
+  float yq = yy + (bh - 0.5) * 0.045 + (hash(vec2(bi, 9.0)) - 0.5) * 0.10 * d.x;      // Versatz und Neigung je Bahn
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i), sp = uSpec[i];
+    float side = mod(fi, 2.0) * 2.0 - 1.0, k = floor(fi * 0.5) + 0.5;
+    float h = hash(vec2(fi, bi)), h1 = hash(vec2(fi, 4.0));
+    float y0 = side * (0.035 * k + 0.0062 * k * k) + 0.012 * (h1 - 0.5);   // nahe am Kern dichter
+    float loose = smoothstep(0.62, 0.95, h);                    // auf manchen Bahnen haengt der Faden locker
+    float x = p.x * 2.2 + h * 9.0;
+    float y = y0 * (1.0 + 0.10 * sin(t * 0.4 + d.x * 1.2)) + loose * 0.035 * (vnoise(vec2(x * 1.6 + t * 0.7, fi)) - 0.5) * 2.0;
+    y += sp * (0.010 + 0.022 * loose) * sin(p.x * (9.0 + fi) + uTime * (2.0 + 0.35 * fi)) * smoothstep(0.02, 0.35, abs(d.x));
+    float dy = abs(yq - y), wd = 0.0014 + 0.0030 * h1 * h1 + 0.0026 * loose;
+    float ln = smoothstep(wd + px * 1.2, wd * 0.3, dy);
+    float gap = step(0.10, hash(vec2(fi * 3.0, bi + 2.0)));      // nicht jede Bahn zeigt jeden Faden
+    float twist = 0.45 + 0.9 * vnoise(vec2(p.x * 38.0, fi * 5.0 + bi));   // Garn ist nie gleich dick
+    vec3 tone = mix(mix(uC1, uC2, h1), vec3(1.0), 0.65 * near + 0.15);
+    col += tone * (ln * twist * (0.30 + 1.25 * near) + exp(-dy * 95.0) * 0.12 * near) * gap * (0.6 + 0.9 * sp);
+  }
+  // Gewebe: Falten, in denen die Maschen einzeln aufblitzen
+  float fold = vnoise(vec2(p.x * 1.1 + t * 0.25, p.y * 3.2 + 0.9 * sin(p.x * 1.9 + t * 0.4) + bi));
+  float patch1 = smoothstep(0.50, 0.78, fold) * smoothstep(0.10, 0.35, r);
+  float cell = min(170.0, uRes.y / 5.0);                       // Masche nie kleiner als 5 Bildpunkte, sonst flimmert sie
+  vec2 mg = rot(0.10 + 0.5 * (bh - 0.5) * 0.3) * p * vec2(cell * 0.62, cell), mc = floor(mg), mf = abs(fract(mg) - 0.5);
+  float mh = hash(mc), tw = 0.5 + 0.5 * sin(uTime * (0.8 + 1.6 * mh) + mh * 40.0);
+  float dotm = smoothstep(0.46, 0.18, mf.x) * smoothstep(0.42, 0.12, mf.y);
+  vec3 gl = mix(vec3(1.0), spectrum(mh + p.x * 2.0), 0.35);
+  col += gl * dotm * patch1 * (0.16 + 1.5 * pow(tw, 5.0) * step(0.3, mh)) * (0.42 + 1.3 * near) * (0.55 + 0.9 * uHigh);
+  col += mix(uC1, uC2, 0.5) * patch1 * 0.20 * (0.35 + near);
+  // Kern mit Strahlen, waagerecht gezogen wie durch Gewebe gebeugt
+  float ray = pow(vnoise(ca * vec2(5.0, 16.0) + t * 0.5), 3.0);
+  col += mix(uC2, vec3(1.0), 0.35) * ray * exp(-r * 3.4) * (0.7 + 0.5 * uLevel);
+  float cr = length(d * vec2(0.85, 1.0));
+  col += vec3(1.0, 0.98, 0.94) * exp(-sq(cr * (25.0 - 6.0 * uBass))) * 1.5 + mix(uC2, vec3(1.0), 0.5) * exp(-cr * 8.5) * (0.55 + 0.3 * uBass + 0.12 * uPulse);
+  col += mix(uC2, vec3(1.0), 0.3) * exp(-abs(d.y) * 60.0) * exp(-abs(d.x) * 2.2) * 0.35;
   return col;
 }`,
 

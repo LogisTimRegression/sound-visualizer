@@ -39,6 +39,8 @@ Alles liegt auf einem Bildschirm, die Seite scrollt nicht (Ausnahme: Handy quer)
 ## Modi und Charakter
 
 Organisch: Hyperraum (Endless Runner: Lichtbahn, Gitter-Tunnel, Sternstreifen), Galaxienflug (Galaxien kommen näher, man fliegt hindurch), Zellnebel (Membranen treiben aus der Mitte, gespiegelt, Fasern, Plasmakern), Plasmafasern (gespiegelte Lichtfäden aus dem Kern), Gegenlicht (Prismen-Lichtfächer hinter Schattenformen), Partynebel, Ölfilm, Tinte, Lavalampe, Metamorphose (Schleierflächen, wandelnde Lemniskate), Raumflug, Bio-Cyber (Adern werden Leiterbahnen), Fluss, Kosmos, Lichtschein, Polarlicht, Wasser, Farbflächen, Folie. Geometrisch: Beat-Puls, Formen, Laserstrahlen.
+Nach einer Projektion auf hängende Stoffbahnen (Version 40): **Tüll** (Taste Ü, ein Projektor leuchtet durch sechs gestaffelte Bahnen, dasselbe Bild wandert von Bahn zu Bahn), **Lichtfäden** (Taste -, gleißender Kern hinter Gewebe, 16 Fäden schwingen je mit einem Frequenzband), **Zeichenraum** (Taste ß, Vorhänge aus Zeichen schweben auf einen zu, dahinter ein Strahlenkranz), **Dämmerung** (Taste Komma, Glutwolken, Bäume und Wasser, am Rand zerfällt die Landschaft in Splitter). Sie tragen in `SV.MODES` das Merkmal `rigid`: Spiegelungen, Strudel, Wiegen und Drehung bleiben aus, damit Horizont, Fäden und Schrift gerade stehen.
+
 Zeile „Auswahl“ im Steuerpult: Organisch / Gemischt / Geometrisch (Taste C). Er filtert die Modus-Auswahl und den Autopilot.
 
 Über allen Modi liegen gemeinsame Ebenen:
@@ -67,6 +69,7 @@ Im Steuerpult oben links „Organismus“ wählen (Taste D). Direkt starten: `?v
   - Gattungswechsel: Die neue Gattung breitet sich als Front im Stoff aus. Der Körper zieht die Arme ein und fließt in neuer Gestalt wieder aus.
   - 3D-Gattungen (Riff) sind selbst der Körper und bleiben klar.
   - Musik: Energie macht die Arme schneller, Höhen verstärken den Glanz. Die Reaktion auf den Schlag steuert der Regler „Beat-Reaktion“.
+- **Herzlicht** (Regler, Standard 60 %, 0 = aus): Der Kern ist ein Projektor. Er strahlt sein eigenes Bild als Lichtfächer ins Wasser, Arme und Knospen werfen Schatten, dünne Ränder leuchten durch. Der Grundwert folgt träge Pegel und Spannung, vor einem Ereignis sammelt sich das Licht und bricht dann heraus. Der Schlag kommt obendrauf und läuft über den Blitz-Wächter. Bei 3D-Gattungen (Riff) und während einer Teilung ist es aus. Werte in `theme.js` → `organism.body.ray`, Schalter `heartLight` in `flags.js`.
 - **Beat-Reaktion** (Regler, Standard 70 %, 0 = aus): Kurz vor jedem Schlag holt der Körper Schwung und zieht sich zusammen. Auf dem Schlag schwillt der Kern, die Arme schnellen im Wechsel vor (gerade und ungerade Schläge), der Körper wippt zur anderen Seite, das Bild kommt einen Ruck näher, das Licht springt weiter und eine Druckwelle läuft beschleunigt bis über die Armspitzen. Auch das Bild der Gattung folgt direkter.
   - Bis etwa zur Mitte zählt, wie treibend Partyphase und Stimmung sind (Ambient bleibt ruhig). Bei 100 % schlägt jede Phase voll zu.
   - Im Break ohne Kick beruhigt sich der Körper, mit dem Kick schlägt er wieder zu. Ohne Musik gibt es keine Schläge.

@@ -147,6 +147,8 @@ window.SV = window.SV || {};
       this.hop = null;
       this.reef = null;
       this.solid = Object.fromEntries(SV.MODES.map(m => [m.id, !!m.solid]));
+      this.rigid = Object.fromEntries(SV.MODES.map(m => [m.id, !!(m.rigid || m.solid)]));
+      this.rigidK = 0;               // dasselbe fuer Bilder mit Horizont oder Schrift: Sog und Drehung der Spuren wuerden sie verschmieren
       this.solidK = 0;               // weicher Anteil: Nachleuchten und Sog bei 3D-Modi zuruecknehmen
       this.trailBuf = new Float32Array(30).fill(1);
       this.scale = SV.theme.render.startScale || 0.75;
@@ -474,15 +476,16 @@ window.SV = window.SV || {};
         this.reef.update(raw, { dt, now, idle, sp, react: this.react, pal: this.pal, gov: this.gov, strobe: strobe.active, speed: (s.speed || 1) * (sp.speed || 1),
           grow: this.gr ? { n: this.gr.n, g: this.gr.g } : BO ? { n: BO.n, g: BO.g } : null, zoom: this.evo.zoom, rot: this.evo.rot });
       }
+      this.rigidK += ((this.rigid[this.cur] ? 1 : 0) - this.rigidK) * (1 - Math.exp(-dt / 0.6));
       this.solidK += ((this.solid[this.cur] ? 1 : 0) - this.solidK) * (1 - Math.exp(-dt / 0.6));
 
       // Feedback: Spuren, Sog, Farbdrift. Kick zieht den Sog kurz an.
       const motion = s.motion == null ? 1 : s.motion;
       const fbOn = SV.flags.feedback !== false;
-      const SK = this.solidK;
-      const fb = fbOn ? Math.min(0.97, (sp.feedback || 0) + this.trip * 0.12) * (1 - 0.75 * SK) : 0;
-      const zoom = 1 + ((sp.fbZoom || 1) - 1 + this.pulse * (sp.kick || 0) * 0.02 * motion) * dt * 60 * (1 - SK);
-      const rotA = ((sp.fbRot || 0) + this.trip * 0.004) * dt * 60 * (s.speed || 1);
+      const SK = this.solidK, RK = Math.max(SK, 0.85 * this.rigidK);
+      const fb = fbOn ? Math.min(0.97, (sp.feedback || 0) + this.trip * 0.12) * (1 - 0.75 * SK) * (1 - 0.45 * (this.rigidK - SK)) : 0;
+      const zoom = 1 + ((sp.fbZoom || 1) - 1 + this.pulse * (sp.kick || 0) * 0.02 * motion) * dt * 60 * (1 - RK);
+      const rotA = ((sp.fbRot || 0) + this.trip * 0.004) * dt * 60 * (s.speed || 1) * (1 - 0.85 * this.rigidK);
       const hueA = this.trip * 0.035 * dt * 60;
 
       this._resize();
@@ -1159,7 +1162,7 @@ window.SV = window.SV || {};
       gl.useProgram(pr.p);
       this._quad(pr);
       const u = pr.u;
-      const solid = this.solid[modeId];
+      const solid = this.solid[modeId], rigid = this.rigid[modeId];
       gl.uniform2f(u.uRes, this.iw, this.ih);
       gl.uniform1f(u.uTime, this.t);
       gl.uniform1f(u.uBass, f.bass || 0);
@@ -1171,10 +1174,10 @@ window.SV = window.SV || {};
       gl.uniform1f(u.uFlash, flashAmt);
       gl.uniform1f(u.uPhase, f.beatPhase || 0);
       gl.uniform1f(u.uBeat, f.beatCount || 0);
-      gl.uniform1f(u.uSway, solid ? 0 : (sp.sway || 0) * motion);
+      gl.uniform1f(u.uSway, rigid ? 0 : (sp.sway || 0) * motion);
       gl.uniform1f(u.uKick, solid ? 0 : (sp.kick || 0) * motion * (0.3 + 0.7 * this.react));
       gl.uniform1f(u.uBurst, this.burst);
-      gl.uniform1f(u.uTrip, solid ? this.trip * SV.theme.reef.trip : this.trip);
+      gl.uniform1f(u.uTrip, rigid ? this.trip * SV.theme.reef.trip : this.trip);
       gl.uniform1f(u.uBurstSeed, this.burstSeed);
       gl.uniform2f(u.uBurstPos, this.burstPos[0], this.burstPos[1]);
       gl.uniform1f(u.uRole, role);
@@ -1196,14 +1199,14 @@ window.SV = window.SV || {};
           const GT = SV.theme.organism.growth;
           gl.uniform4f(u.uGrow, GR.g, GR.dis, GR.x, GR.y);
           gl.uniform4f(u.uGrowR, GR.R, solid ? 0 : GT.refract, GT.outsideLife, GT.edge);
-          gl.uniform4f(u.uGrowK, solid ? 1 : GT.zoom[0], solid ? 1 : GT.zoom[1], solid ? 0 : GT.folds, GR.seed + Math.min(0.99, GT.outside));
+          gl.uniform4f(u.uGrowK, rigid ? 1 : GT.zoom[0], rigid ? 1 : GT.zoom[1], rigid ? 0 : GT.folds, GR.seed + Math.min(0.99, GT.outside));
         }
       }
       if (u.uEvoZ) {
         const e = this.evo;
         gl.uniform3f(u.uEvoF, e.a, e.b, e.k * e.k * (3 - 2 * e.k));
         gl.uniform2f(u.uEvoP, e.sa, e.sb);
-        gl.uniform4f(u.uEvoZ, e.zoom, e.rot, e.breath, solid ? 0 : e.amt);
+        gl.uniform4f(u.uEvoZ, e.zoom, e.rot, e.breath, rigid ? 0 : e.amt);
       }
       if (u.uRPos && this.reef) this.reef.apply(gl, u);
       if (u.uChar && this.hop) {
