@@ -424,9 +424,43 @@ void main(){
   gl_FragColor = vec4(c * uBt.y * ball * vA.x, ball * vA.x * 0.6);
 }`,
 
+    /* Herzlicht: der Kern ist ein Projektor. Von jedem Punkt laeuft ein Strahl zum Herz; Masse dazwischen wirft Schatten,
+       die Farbe kommt aus dem Bild am Kern in dieser Richtung. So strahlt das Wesen sein eigenes Bild ins Wasser. */
+    ray: LIB + `
+uniform sampler2D uM, uC;
+uniform vec3 uCr;      // Herz x, y, Kernradius
+uniform vec3 uC2;
+void main(){
+  vec2 uv = gl_FragCoord.xy * uPx, d = toP(uv) - uCr.xy;
+  float r = length(d), R = max(uCr.z, 0.02);
+  vec2 e = d / (r + 1e-4);
+  // Schatten: Arme und Knospen stehen im Licht, der Kern selbst nicht
+  float a = R * 1.25, len = max(0.0, r - a), t = 0.0;
+  for (int i = 0; i < 20; i++) {
+    vec2 q = uCr.xy + e * (a + len * (float(i) + 0.5) / 20.0);
+    vec4 m = texture2D(uM, G(toUV(q)));
+    t += smoothstep(0.3, 0.7, m.x) * (0.35 + m.y);
+  }
+  float T = exp(-t / 20.0 * len * 17.0);
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 4; i++) c += texture2D(uC, clamp(toUV(uCr.xy + e * R * (0.35 + 0.2 * float(i))), 0.0, 1.0)).rgb * 0.25;
+  float mx = max(c.r, max(c.g, c.b));
+  c = mix(c / max(mx, 0.1), uC2, 0.35);
+  // Strahlen: breite und feine, wandern langsam um den Kern
+  float st = 0.16 + 1.1 * pow(vnoise(e * 4.5 + uTime * 0.11), 2.0) + 2.1 * pow(vnoise(e * 15.0 - uTime * 0.16 + 5.0), 4.0);
+  st *= 0.55 + 0.9 * smoothstep(0.04, 0.5, mx);
+  // ohne Masse am Herz kein Licht: nach Riss oder Teilung strahlt sonst ein leeres Loch
+  float src = texture2D(uM, G(toUV(uCr.xy))).x * 0.4;
+  for (int i = 0; i < 4; i++) { float w = float(i) * 1.5708 + 0.6; src += texture2D(uM, G(toUV(uCr.xy + vec2(cos(w), sin(w)) * R * 0.6))).x * 0.15; }
+  st *= smoothstep(0.55, 0.95, src);
+  float fall = exp(-max(0.0, r - R) * 2.3) * smoothstep(R * 0.7, R * 1.2, r);
+  gl_FragColor = vec4(c * st * fall * T, 1.0);
+}`,
+
     /* Beleuchtung: ein Koerper mit nasser Haut, ein Licht fuer alles. */
     shade: LIB + `
-uniform sampler2D uX, uM, uC, uLife, uG;
+uniform sampler2D uX, uM, uC, uLife, uG, uRay;
+uniform float uRayK;   // Herzlicht: Staerke
 uniform vec2 uMPx, uLPx;
 uniform vec3 uC0, uC1, uC2, uLight;
 uniform vec4 uSh;      // Lebewesen-Relief, Schillern, Klarheit (3D-Gattungen), Hoehen
@@ -509,6 +543,10 @@ void main(){
   float net = pow(1.0 - abs(2.0 * vnoise(cp + uTime * 0.05) - 1.0), 6.0) + 0.6 * pow(1.0 - abs(2.0 * vnoise(cp * 1.9 - uTime * 0.07 + 3.0) - 1.0), 6.0);
   vec3 water = net * (mix(uC1, uC2, dust) * (0.10 + 0.5 * imp) + glow * 0.6) + uC0 * (0.28 + 0.6 * dust) + mix(uC1, uC2, dust) * (0.02 + 0.13 * dust * dust) + glow * (0.2 + 0.9 * dust * dust) + texture2D(uC, uv).rgb * gain * 1.2;
   water *= 1.0 - 0.5 * smoothstep(0.05, 0.5, sh);
+  // Herzlicht: wird vom selben Dunst und Lichtnetz getragen wie alles andere im Wasser und scheint durch duenne Arme
+  vec3 beam = texture2D(uRay, uv).rgb * uRayK;
+  water += beam * (0.35 + 0.95 * dust + 1.3 * net);
+  body += beam * (0.25 + 0.75 * rim) * (0.4 + two) * 0.6;
   vec3 col = mix(water, body, inside);
   // Glut: Teil des Stoffs, wandert und kuehlt mit ihm ab
   float ht = x.z;

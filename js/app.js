@@ -13,7 +13,7 @@
 
   /* Versionsstand: alle Dateien muessen zum selben Build gehoeren. Ein Mischstand aus dem Browser-Cache
      (alte index.html, neue Skripte oder umgekehrt) wird erkannt und einmal automatisch bereinigt. */
-  const BUILD = '39';
+  const BUILD = '40';
   const pageBuild = (document.querySelector('meta[name="sv-build"]') || {}).content || '?';
   const scriptBuilds = [...document.querySelectorAll('script[src]')].map(x => (x.getAttribute('src').match(/[?&]v=(\w+)/) || [])[1] || '?');
   const parts = { theme: !!(T.clips && T.clips.switchBars && T.organism), modes: SV.MODES.some(m => m.id === 'prism'), clips: !!SV.ClipDeck, org: !!SV.Organism, perf: !!SV.perf };
@@ -382,7 +382,7 @@
       b.title = m.name + ': ' + m.hint;
       const pic = SV.thumbs && SV.thumbs[m.id];
       if (pic) b.style.backgroundImage = 'url(' + pic + ')';
-      b.innerHTML = '<kbd>' + m.key.toUpperCase() + '</kbd><b>' + m.name + '</b><i class="rot" title="Kommt von selbst dran"></i>';
+      b.innerHTML = '<kbd>' + (m.key === 'ß' ? 'ß' : m.key.toUpperCase()) + '</kbd><b>' + m.name + '</b><i class="rot" title="Kommt von selbst dran"></i>';
       b.addEventListener('click', e => {
         if (e.target.classList.contains('rot')) {
           s.rotation[m.id] = s.rotation[m.id] === false;
@@ -513,6 +513,8 @@
       slider('inOrgPhaseMin', 'oOrgPhaseMin', 'orgPhaseMin', v => 'mind. ' + v + ' min');
       slider('inOrgGrowth', 'oOrgGrowth', 'orgGrowth', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       slider('inOrgBeat', 'oOrgBeat', 'orgBeat', v => v === 0 ? 'aus' : v >= 0.995 ? 'maximal' : Math.round(v * 100) + ' %');
+      slider('inOrgRay', 'oOrgRay', 'orgRay', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
+      if (F.heartLight === false) $('inOrgRay').parentElement.classList.add('hidden');
       slider('inOrgLifeLayer', 'oOrgLifeLayer', 'orgLifeLayer', v => v === 0 ? 'aus' : Math.round(v * 100) + ' %');
       SV._mmss = mmss;
       slider('inOrgLife', 'oOrgLife', 'orgLife', v => v < 0.15 ? 'gemächlich' : v > 0.85 ? 'quirlig' : Math.round(v * 100) + ' %');

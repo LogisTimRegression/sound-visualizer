@@ -591,7 +591,7 @@ window.SV = window.SV || {};
       // Koerper: Groesse waechst ueber das Kapitel, am Ende Loecher (Aufloesung) oder Schwungholen (Ereignis)
       const BD = O.body, growAmt = SV.flags.growth === false ? 0 : (s.orgGrowth == null ? 0.8 : s.orgGrowth);
       view.body = {
-        n: this.ch.n, g: uu, x: o[0], y: o[1], T: this.ch.spread || 12, dis, pre: cres, beat: beatK, next: this.plan, ev: this.event || null, tension,
+        n: this.ch.n, g: uu, x: o[0], y: o[1], T: this.ch.spread || 12, dis, pre: cres, beat: beatK, ray: s.orgRay == null ? 0.6 : s.orgRay, next: this.plan, ev: this.event || null, tension,
         size: lerp(BD.size[1], lerp(BD.size[0], BD.size[1], sstep(0, 0.7, uu)), growAmt) - BD.sparse * this.sparse - 0.45 * dis + 0.08 * this.bloom
       };
       view.life = {

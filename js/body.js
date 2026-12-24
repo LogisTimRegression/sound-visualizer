@@ -71,7 +71,8 @@ window.SV = window.SV || {};
         aux: P(B.aux, EVU.concat(['uW', 'uX', 'uM', 'uNew', 'uAuxP'])),
         pigment: P(B.pigment, ['uW', 'uX', 'uM', 'uC', 'uSa', 'uSb', 'uPig', 'uTwo', 'uHab', 'uImg']),
         lifeAdv: P(B.lifeAdv, ['uW', 'uL', 'uLG']), spores: P(B.spores, ['uW', 'uX', 'uM', 'uS', 'uLife', 'uSp']),
-        shade: P(B.shade, ['uX', 'uM', 'uC', 'uLife', 'uG', 'uMPx', 'uLPx', 'uC0', 'uC1', 'uC2', 'uLight', 'uSh', 'uHeart', 'uBt', 'uWv', 'uWa', 'uStat']),
+        shade: P(B.shade, ['uX', 'uM', 'uC', 'uLife', 'uG', 'uMPx', 'uLPx', 'uC0', 'uC1', 'uC2', 'uLight', 'uSh', 'uHeart', 'uBt', 'uWv', 'uWa', 'uStat', 'uRay', 'uRayK']),
+        ray: P(B.ray, ['uM', 'uC', 'uCr', 'uC2']),
         stat: P(B.stat, ['uC', 'uM', 'uOld', 'uK']),
         blur: P(B.blur, ['uC', 'uDir']),
         dots: this.R._rawProgram(B.sporeFS, ['uS', 'uC', 'uW', 'uX', 'uM', 'uH', 'uAsp', 'uAmt', 'uTimeS', 'uC2', 'uLight', 'uHeart', 'uBt'], B.sporeVS)
@@ -95,7 +96,8 @@ window.SV = window.SV || {};
         this.W = this._tex(even(C.flowGrid * asp), C.flowGrid, true);
         this.M = pair(C.massGrid, true); this.X = pair(C.massGrid, true);
         this.G = pair(C.glowGrid, false);
-        this.all = [...this.V, ...this.P, this.D, this.W, ...this.M, ...this.X, ...this.G];
+        this.L = this._tex(even(C.ray.grid * asp), C.ray.grid, false);
+        this.all = [this.L, ...this.V, ...this.P, this.D, this.W, ...this.M, ...this.X, ...this.G];
         for (const t of [...this.V, ...this.P, this.D, this.W, ...this.M, ...this.X]) t.gb = SV.BODY.guard;
         this.asp = asp; this.grid = true; this.init = true;
       }
@@ -381,8 +383,15 @@ window.SV = window.SV || {};
       this.high += (q.high - this.high) * (1 - Math.exp(-dt / 0.08));
       const col = (u, gl) => { gl.uniform3fv(u.uC0, pal[0]); gl.uniform3fv(u.uC1, pal[1]); gl.uniform3fv(u.uC2, pal[2]); gl.uniform3fv(u.uLight, L); };
       this._pass(p.stat, this.Q[1], { uC: this.C2[0], uM: M, uOld: this.Q[0] }, (u, gl) => gl.uniform1f(u.uK, this.statK < 1 ? 1 : 1 - Math.exp(-dt / C.exposeSec))); swap(this.Q); this.statK++;
-      this._pass(p.shade, out, { uX: X, uM: M, uC: this.C2[0], uLife: life, uG: this.G[0], uStat: this.Q[0] }, (u, gl) => {
-        col(u, gl);
+      // Herzlicht: Grundwert traege, der Schlag kommt nur obendrauf; sammelt sich vor einem Ereignis und bricht dann heraus
+      const RY = C.ray, ev = this.ev, S = this.split;
+      const want = SV.flags.heartLight === false ? 0 : (b.ray || 0) * (1 - solid) * sst(this.core / 0.1) * (S ? 1 - sst(Math.min(S.t / 1.8, (17 - S.t) / 4)) : 1)
+        * (RY.base + RY.energy * q.energy + RY.tension * (b.tension || 0) + RY.event * (ev ? ev.act * sst(ev.u * 1.5) : sst(this.preS) * 0.5));
+      this.rayK = (this.rayK || 0) + (want - (this.rayK || 0)) * (1 - Math.exp(-dt / RY.sec));
+      const rk = this.rayK * (1 + K * RY.beat * bt.light);
+      if (rk > 0.004) this._pass(p.ray, this.L, { uM: M, uC: this.C2[0] }, (u, gl) => { gl.uniform3f(u.uCr, this.heart[0] + this.lean[0], this.heart[1] + this.lean[1], this.core); gl.uniform3fv(u.uC2, pal[2]); });
+      this._pass(p.shade, out, { uX: X, uM: M, uC: this.C2[0], uLife: life, uG: this.G[0], uStat: this.Q[0], uRay: this.L }, (u, gl) => {
+        col(u, gl); gl.uniform1f(u.uRayK, rk);
         gl.uniform2f(u.uMPx, 1 / M.w, 1 / M.h); gl.uniform2f(u.uLPx, 1 / life.w, 1 / life.h);
         gl.uniform4f(u.uSh, q.life, q.film, solid, this.high); beat(u); gl.uniform4fv(u.uWv, bt.r); gl.uniform4fv(u.uWa, bt.a);
       });
